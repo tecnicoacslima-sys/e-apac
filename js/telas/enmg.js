@@ -30,13 +30,13 @@ const MAPA = { w: 1482, h: 1656 };          // tamanho da figura do corpo (px)
 
 const ESTILO = `
 .enmg-barra { padding: 0 0 10px; }
-.enmg-barra .card { margin: 0; }
+.enmg-barra .card { margin: 0; overflow: visible; }   /* a lista da busca (e o pedido de cadastro) passa da borda */
 .enmg-barra .card-conteudo { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
 .enmg-barra .campo { margin: 0; }
 .enmg-busca { position: relative; flex: 1 1 280px; }
 .enmg-busca-res { position: absolute; left: 0; right: 0; top: 100%; z-index: 30; display: flex; flex-direction: column; gap: 2px; background: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.18); border-radius: 6px; }
 .enmg-busca-res:empty { display: none; }
-.enmg-busca-res button { text-align: left; border: 0; border-bottom: 1px solid var(--borda-card); background: #fff; padding: 7px 10px; cursor: pointer; }
+.enmg-busca-res > button { text-align: left; border: 0; border-bottom: 1px solid var(--borda-card); background: #fff; padding: 7px 10px; cursor: pointer; }
 .enmg-busca-res button:hover { background: var(--busca-fundo); }
 .enmg-busca-res button span { display: block; font-size: 12px; color: var(--rotulo); }
 .enmg-avisos { flex-basis: 100%; font-size: 12px; color: var(--erro); }
