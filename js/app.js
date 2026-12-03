@@ -9,7 +9,7 @@ import { vigiarVersao } from './lib/versao.js';
 
 const TELAS = {
   apac:        { rotulo: 'APAC',        carregar: () => import('./telas/apac.js') },
-  pacientes:   { rotulo: 'Pacientes',   carregar: () => import('./telas/pacientes.js') },
+  pacientes:   { rotulo: 'Pacientes',   carregar: () => import('./telas/pacientes.js'), apoio: true },
   protocolo:   { rotulo: 'Protocolo',   carregar: () => import('./telas/protocolo.js') },
   prontuario:  { rotulo: 'Prontuário',  carregar: () => import('./telas/prontuario.js') },
   conferencia: { rotulo: 'Conferência', carregar: () => import('./telas/conferencia.js') },
@@ -66,7 +66,7 @@ export const SUB_FERRAMENTAS = [
  */
 export function ferramentasVisiveis() {
   return SUB_FERRAMENTAS.filter((f) => {
-    if (dados.souProfissional() && !f.profissional) return false;   // profissional: só os formulários
+    if ((dados.souProfissional() || dados.souApoio()) && !f.profissional) return false;   // profissional e apoio: só os formulários
     if (f.soComputador && !dados.desktop) return false;
     if (f.soAdmin && !(dados.souAdmin() || dados.desktop)) return false;
     return true;
@@ -86,6 +86,7 @@ function unidadeDeTeste() {
  */
 function podeVer(t) {
   if (dados.souProfissional() && !t.profissional) return false;
+  if (dados.souApoio() && !(t.profissional || t.apoio)) return false;   // apoio: + Pacientes
   if (t.soAdmin && !dados.souAdmin()) return false;
   if (t.soTeste && !(unidadeDeTeste() || dados.souAdmin())) return false;
   return true;
@@ -216,7 +217,7 @@ export function atualizarSubtitulo() {
 
 async function abrirTelaDoEndereco() {
   const m = location.hash.match(/^#\/([a-z]+)/);
-  const inicial = dados.souProfissional() ? 'enmg' : 'apac';
+  const inicial = dados.souProfissional() ? 'enmg' : dados.souApoio() ? 'pacientes' : 'apac';
   let chave = m ? m[1] : inicial;
   if (!TELAS[chave] || !podeVer(TELAS[chave])) chave = inicial;
 

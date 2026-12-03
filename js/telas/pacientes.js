@@ -156,7 +156,7 @@ async function editar(id, pedido = null) {
       h('div', { style: { display: 'flex', justifyContent: 'flex-end', marginBottom: '8px' } }, bEspelho, arquivo),
       grade, status),
     botoes: [
-      ...(id ? [{ texto: '🗑️ Excluir', classe: 'perigo', acao: async (fechar) => {
+      ...(id && !dados.souApoio() ? [{ texto: '🗑️ Excluir', classe: 'perigo', acao: async (fechar) => {
         if (!await confirmar('Excluir paciente', 'Excluir <b>' + esc(p.nome) + '</b> do cadastro? Isso não pode ser desfeito.', { sim: 'Excluir', perigo: true })) return;
         try { await dados.excluirPaciente(id); fechar(); toast(p.nome, '🗑️ Excluído'); carregar(); }
         catch (e) { status.innerHTML = '<div class="msg erro">' + esc(e.message) + '</div>'; }

@@ -68,6 +68,8 @@ export async function carregarPerfil() {
 export const souAdmin = () => sessao.perfil && sessao.perfil.papel === 'admin';
 /** Médicas, enfermeiras, fisioterapeutas: só SIGTAP, Regulação e os formulários. */
 export const souProfissional = () => sessao.perfil && sessao.perfil.papel === 'profissional';
+/** Coordenação e recepção: o mesmo que a profissional + cadastro de pacientes e pedidos (cobre o administrativo). */
+export const souApoio = () => sessao.perfil && sessao.perfil.papel === 'apoio';
 
 // ---------------- PACIENTES ----------------
 export async function pacientePorCns(cns) {
