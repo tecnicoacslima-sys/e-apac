@@ -1,10 +1,14 @@
 /**
  * PACIENTES (antes: aba PACIENTES) — buscar, corrigir, cadastrar e excluir.
+ * "Novo paciente" lê o espelho do CELK (PDF). Quando vem de um pedido de
+ * cadastro de uma profissional (lib/pedidos.js), o pedido é atendido ao salvar.
  */
 import * as dados from '../dados.js';
 import { h, modal, confirmar, toast, atrasar, comCarregando } from '../ui.js';
 import { esc, isoParaBR, brParaISO, mascararData } from '../lib/texto.js';
 import { motivoCNSInvalido, validarCPF, soDigitos } from '../lib/validacao.js';
+import { extrairTextoPdf } from '../lib/pdf-texto.js';
+import { interpretarTextoEspelho, camposFaltantes } from '../lib/espelho-celk.js';
 
 let pagina = 0;
 let termo = '';
@@ -33,6 +37,17 @@ export async function montar(area) {
       h('div', { style: { marginTop: '10px' } }, botoesPagina))));
   busca.focus();
   await carregar();
+  // veio do aviso "Pedidos de cadastro" → abre o Novo paciente com o pedido
+  if (!ouvindoPedido) { ouvindoPedido = true; window.addEventListener('pedido-cadastrar', abrirPedidoPendente); }
+  abrirPedidoPendente();
+}
+
+let ouvindoPedido = false;
+function abrirPedidoPendente() {
+  const ped = window.__pedidoParaCadastrar;
+  if (!ped) return;
+  window.__pedidoParaCadastrar = null;
+  editar(null, ped);
 }
 
 async function carregar() {
@@ -78,9 +93,16 @@ const CAMPOS = [
   { k: 'prontuario', rot: 'Nº prontuário' }
 ];
 
-async function editar(id) {
+async function editar(id, pedido = null) {
   let p = { nome: '', cns: '', cpf: '', nascimento: null, sexo: '', nome_mae: '', telefone: '', cep: '', numero: '', complemento: '', prontuario: '' };
   if (id) p = await dados.pacientePorId(id);
+  if (pedido) {
+    // o que a profissional colou: Cartão SUS, CPF ou nome
+    const d = soDigitos(pedido.termo);
+    if (d.length === 15 && d.length === pedido.termo.replace(/[\s.\-]/g, '').length) p.cns = d;
+    else if (d.length === 11 && d.length === pedido.termo.replace(/[\s.\-]/g, '').length) p.cpf = d;
+    else p.nome = String(pedido.termo).toUpperCase();
+  }
 
   const ent = {};
   const status = h('div');
@@ -95,10 +117,39 @@ async function editar(id) {
     return h('div', { class: 'campo', style: c.largo ? { gridColumn: '1 / -1' } : null }, h('label', null, c.rot), el);
   }));
 
+  // ---------- espelho do CELK → preenche o formulário ----------
+  const arquivo = h('input', { type: 'file', accept: 'application/pdf,.pdf', style: { display: 'none' } });
+  const bEspelho = h('button', { type: 'button', class: 'btn', onclick: () => arquivo.click() }, '📄 Ler espelho CELK');
+  arquivo.addEventListener('change', async () => {
+    const arq = arquivo.files[0]; if (!arq) return;
+    await comCarregando(bEspelho, 'Lendo…', async () => {
+      try {
+        const t = await extrairTextoPdf(await arq.arrayBuffer());
+        if (!t.temTexto) { status.innerHTML = '<div class="msg erro">Esse PDF parece ser uma imagem. Baixe o espelho direto do CELK.</div>'; return; }
+        const d = interpretarTextoEspelho(t.texto);
+        if (!d.nome) { status.innerHTML = '<div class="msg erro">Não achei o nome do paciente nesse PDF. Confira se é o espelho do CELK.</div>'; return; }
+        const por = (k, v) => { if (ent[k] && v) ent[k].value = v; };
+        por('nome', d.nome); por('cns', soDigitos(d.cns)); por('cpf', soDigitos(d.cpf)); por('nascimento', d.nascimento);
+        if (d.sexo) ent.sexo.value = /^f/i.test(d.sexo) ? 'Feminino' : 'Masculino';
+        por('nome_mae', d.mae); por('telefone', soDigitos(d.telefone)); por('cep', d.cep); por('numero', d.numCasa);
+        por('complemento', d.complemento); por('prontuario', d.prontuario);
+        const falta = camposFaltantes(d);
+        status.innerHTML = falta.length ? '<div class="msg aviso">Lido do espelho. Confira: ' + esc(falta.join(', ')) + '.</div>'
+          : '<div class="msg ok">✅ Dados lidos do espelho. Confira e salve.</div>';
+      } catch (e) { status.innerHTML = '<div class="msg erro">' + esc(e.message) + '</div>'; }
+      finally { arquivo.value = ''; }
+    });
+  });
+  const faixaPedido = pedido ? h('div', { class: 'msg aviso', style: { marginBottom: '10px' } },
+    '📨 Pedido de ', h('b', null, pedido.criado_por_nome || 'profissional'), ': ', h('b', null, pedido.termo),
+    pedido.recado ? ' — ' + pedido.recado : '', h('br'), 'Ao salvar, ela recebe o aviso de que o paciente foi cadastrado.') : null;
+
   const janela = modal({
     titulo: id ? '✏️ Corrigir paciente' : '➕ Novo paciente',
     largura: 640,
-    conteudo: h('div', null, grade, status),
+    conteudo: h('div', null, faixaPedido,
+      h('div', { style: { display: 'flex', justifyContent: 'flex-end', marginBottom: '8px' } }, bEspelho, arquivo),
+      grade, status),
     botoes: [
       ...(id ? [{ texto: '🗑️ Excluir', classe: 'perigo', acao: async (fechar) => {
         if (!await confirmar('Excluir paciente', 'Excluir <b>' + esc(p.nome) + '</b> do cadastro? Isso não pode ser desfeito.', { sim: 'Excluir', perigo: true })) return;
@@ -121,7 +172,16 @@ async function editar(id) {
         if (avisos.length && !await confirmar('⚠️ Conferir', 'Atenção: ' + esc(avisos.join(' · ')) + '.<br>Salvar mesmo assim?', { sim: 'Salvar mesmo assim' })) return;
         const botao = janela.el.querySelector('.modal-rodape .principal');
         await comCarregando(botao, 'Salvando…', async () => {
-          try { await dados.salvarPaciente(novo); fechar(); toast(novo.nome.toUpperCase(), '✅ Paciente salvo'); carregar(); }
+          try {
+            const salvo = await dados.salvarPaciente(novo);
+            if (pedido) {
+              try {
+                await dados.responderPedidoCadastro(pedido.id, 'atendido', { pacienteId: salvo && salvo.id });
+                window.dispatchEvent(new Event('pedidos-mudaram'));
+              } catch (e) { toast('Paciente salvo, mas não consegui marcar o pedido: ' + e.message, '⚠️', 'aviso'); }
+            }
+            fechar(); toast(novo.nome.toUpperCase(), pedido ? '✅ Paciente salvo e pedido atendido' : '✅ Paciente salvo'); carregar();
+          }
           catch (e) { status.innerHTML = '<div class="msg erro">' + esc(e.message) + '</div>'; }
         });
       } }

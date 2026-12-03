@@ -19,6 +19,7 @@ import { buscarCep } from '../lib/endereco.js';
 import { extrairTextoPdf } from '../lib/pdf-texto.js';
 import { interpretarTextoEspelho, camposFaltantes, enderecoDoEspelho } from '../lib/espelho-celk.js';
 import { valoresDoFormulario, calcularImc, idadeEmAnos } from '../lib/formularios-sms.js';
+import { botaoPedirCadastro, linhaMeusPedidos } from '../lib/pedidos.js';
 import { FORMS_HTML, ESTILO_FOLHAS, preencherFolhas, ligarMesa, imprimirFolhas, caberArea } from '../lib/formularios-html.js';
 
 const ESTILO = `
@@ -170,7 +171,11 @@ export async function montar(area) {
     try {
       const r = await dados.buscarPacientes(termo);
       resultados.innerHTML = '';
-      if (!r.lista.length) { resultados.appendChild(h('div', { class: 'mudo pequeno' }, 'Nenhum paciente encontrado. Pode digitar os dados abaixo.')); return; }
+      if (!r.lista.length) {
+        resultados.appendChild(h('div', { class: 'mudo pequeno' }, 'Nenhum paciente encontrado. Use o espelho do CELK, digite os dados abaixo' + (dados.souProfissional() ? ' ou peça o cadastro ao administrativo:' : '.')));
+        if (dados.souProfissional()) resultados.appendChild(h('div', null, botaoPedirCadastro(termo, () => meusPedidos.atualizar())));
+        return;
+      }
       r.lista.forEach((p) => resultados.appendChild(h('button', { type: 'button', onclick: async () => {
         try {
           carregarPaciente(await dados.pacientePorId(p.id));
@@ -183,6 +188,8 @@ export async function montar(area) {
     }
   });
   campoBusca.addEventListener('input', () => buscar(campoBusca.value));
+  // profissional: situação dos pedidos de cadastro que ela fez
+  const meusPedidos = dados.souProfissional() ? linhaMeusPedidos() : { atualizar() {} };
 
   function carregarPaciente(p) {
     f.nome.value = String(p.nome || '').toUpperCase();
@@ -335,6 +342,7 @@ export async function montar(area) {
   const painel = h('div', { class: 'form-grade' },
       h('section', { class: 'card' }, h('h2', null, '1. Paciente'), h('div', { class: 'card-conteudo' },
         h('div', { class: 'form-busca-linha' }, bloco('Buscar no cadastro', campoBusca), bEspelho, arquivoEspelho), resultados,
+        dados.souProfissional() ? meusPedidos : null,
         bloco('Nome completo', f.nome),
         h('div', { class: 'form-linha c3' },
           h('div', { class: 'campo' }, h('label', null, 'Nascimento', idadeTxt), f.nascimento),

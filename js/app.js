@@ -152,6 +152,12 @@ function montarEstrutura() {
     h('div', { class: 'usuario' },
       h('span', null, p.nome || p.email),
       h('button', { type: 'button', onclick: async () => { await dados.sair(); } }, 'Sair'))));
+  // aviso de pedidos de cadastro (só para o administrativo; a profissional é quem pede)
+  const faixa = h('div', { id: 'faixa-avisos' });
+  app.appendChild(faixa);
+  if (!dados.souProfissional() && !dados.desktop) {
+    import('./lib/pedidos.js').then((m) => m.iniciarAvisoPedidos(faixa)).catch((e) => console.warn('Aviso de pedidos:', e));
+  }
   app.appendChild(h('main', { id: 'tela' }));
   app.appendChild(h('footer', { class: 'rodape-site' }, 'APAC digital · apacdigital.com.br · ',
     h('a', { href: 'privacidade/', target: '_blank', rel: 'noopener' }, 'Privacidade e LGPD')));

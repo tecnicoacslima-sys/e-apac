@@ -110,6 +110,30 @@ export async function salvarPaciente(p) {
 }
 export async function excluirPaciente(id) { ok(await sb.from('pacientes').delete().eq('id', id)); }
 
+// ---------------- PEDIDOS DE CADASTRO (profissional → administrativo) ----------------
+/** A profissional não achou o paciente: pede ao administrativo para cadastrar. */
+export async function criarPedidoCadastro(termo, recado) {
+  return ok(await sb.from('pedidos_cadastro').insert({ termo: String(termo || '').trim(), recado: String(recado || '').trim() }).select().single());
+}
+/** Profissional: os seus pedidos. Administrativo: todos da unidade. */
+export async function listarPedidosCadastro({ soPendentes = false, limite = 50 } = {}) {
+  let q = sb.from('pedidos_cadastro').select('*');
+  if (soPendentes) q = q.eq('status', 'pendente');
+  return ok(await q.order('criado_em', { ascending: false }).limit(limite));
+}
+export async function contarPedidosPendentes() {
+  const r = await sb.from('pedidos_cadastro').select('id', { count: 'exact', head: true }).eq('status', 'pendente');
+  if (r.error) throw r.error;
+  return r.count || 0;
+}
+export async function responderPedidoCadastro(id, status, { resposta = '', pacienteId = null } = {}) {
+  ok(await sb.from('pedidos_cadastro').update({
+    status, resposta: String(resposta || '').trim(), paciente_id: pacienteId,
+    atendido_em: new Date().toISOString(), atendido_por: sessao.perfil.user_id
+  }).eq('id', id));
+}
+export async function cancelarPedidoCadastro(id) { ok(await sb.from('pedidos_cadastro').delete().eq('id', id)); }
+
 // ---------------- CADASTROS (CNES, profissionais, referência) ----------------
 export async function listarEstabelecimentos() {
   return todas(() => sb.from('estabelecimentos').select('*').order('nome'));

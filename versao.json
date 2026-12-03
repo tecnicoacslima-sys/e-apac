@@ -1,6 +1,6 @@
 {
- "versao": "20261203T0430",
- "gerado": "2026-12-03T08:30:00.000Z",
+ "versao": "20261203T0500",
+ "gerado": "2026-12-03T09:00:00.000Z",
  "arquivos": [
   "config.js",
   "css/app.css",
@@ -25,6 +25,7 @@
   "js/lib/pdf-conferencia.js",
   "js/lib/pdf-fatura.js",
   "js/lib/pdf-texto.js",
+  "js/lib/pedidos.js",
   "js/lib/print-protocolo.js",
   "js/lib/qr.js",
   "js/lib/relatorio-gmus.js",

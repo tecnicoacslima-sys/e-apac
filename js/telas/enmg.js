@@ -23,6 +23,7 @@ import { buscarCep } from '../lib/endereco.js';
 import { extrairTextoPdf } from '../lib/pdf-texto.js';
 import { interpretarTextoEspelho, camposFaltantes, enderecoDoEspelho } from '../lib/espelho-celk.js';
 import { fmtCpf, fmtCns, fmtCep, fmtTelefone, idadeEmAnos } from '../lib/formularios-sms.js';
+import { botaoPedirCadastro, linhaMeusPedidos } from '../lib/pedidos.js';
 
 const IMG = (n) => new URL('../../img/enmg/' + n, import.meta.url).href;
 const MAPA = { w: 1482, h: 1656 };          // tamanho da figura do corpo (px)
@@ -537,7 +538,11 @@ export async function montar(area) {
     try {
       const r = await dados.buscarPacientes(termo);
       resultados.innerHTML = '';
-      if (!r.lista.length) { resultados.appendChild(h('div', { class: 'mudo pequeno', style: { padding: '8px 10px' } }, 'Não está no cadastro. Use o espelho do CELK ou digite na folha.')); return; }
+      if (!r.lista.length) {
+        resultados.appendChild(h('div', { class: 'mudo pequeno', style: { padding: '8px 10px' } }, 'Não está no cadastro. Use o espelho do CELK, digite na folha' + (dados.souProfissional() ? ' ou peça o cadastro:' : '.')));
+        if (dados.souProfissional()) resultados.appendChild(h('div', { style: { padding: '0 10px 8px' } }, botaoPedirCadastro(termo, () => { resultados.innerHTML = ''; meusPedidos.atualizar(); })));
+        return;
+      }
       r.lista.forEach((p) => resultados.appendChild(h('button', { type: 'button', onclick: async () => {
         try {
           const c = await dados.pacientePorId(p.id);
@@ -553,6 +558,7 @@ export async function montar(area) {
     }
   });
   campoBusca.addEventListener('input', () => buscar(campoBusca.value));
+  const meusPedidos = dados.souProfissional() ? linhaMeusPedidos() : { atualizar() {} };
 
   // espelho do CELK (PDF) — rua, bairro e cidade vêm direto do texto do espelho
   const arquivoEspelho = h('input', { type: 'file', accept: 'application/pdf,.pdf', style: { display: 'none' } });
@@ -654,7 +660,8 @@ export async function montar(area) {
     h('div', { class: 'campo', style: { flex: '0 1 240px' } }, h('label', null, 'Estabelecimento'), estab),
     h('button', { type: 'button', class: 'btn principal', onclick: imprimir }, '🖨️ Imprimir / salvar PDF'),
     h('button', { type: 'button', class: 'btn', onclick: () => { if (confirm('Apagar tudo o que foi preenchido?')) limparTudo(); } }, '✨ Limpar'),
-    avisos)));
+    avisos,
+    dados.souProfissional() ? h('div', { style: { flexBasis: '100%' } }, meusPedidos) : null)));
 
   area.append(
     h('div', { class: 'titulo-tela' }, h('div', null,
