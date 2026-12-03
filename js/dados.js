@@ -66,6 +66,8 @@ export async function carregarPerfil() {
   return p;
 }
 export const souAdmin = () => sessao.perfil && sessao.perfil.papel === 'admin';
+/** Médicas, enfermeiras, fisioterapeutas: só SIGTAP, Regulação e os formulários. */
+export const souProfissional = () => sessao.perfil && sessao.perfil.papel === 'profissional';
 
 // ---------------- PACIENTES ----------------
 export async function pacientePorCns(cns) {

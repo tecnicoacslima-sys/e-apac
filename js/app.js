@@ -13,18 +13,18 @@ const TELAS = {
   protocolo:   { rotulo: 'Protocolo',   carregar: () => import('./telas/protocolo.js') },
   prontuario:  { rotulo: 'Prontuário',  carregar: () => import('./telas/prontuario.js') },
   conferencia: { rotulo: 'Conferência', carregar: () => import('./telas/conferencia.js') },
-  sigtap:      { rotulo: 'SIGTAP',      carregar: () => import('./telas/sigtap.js') },
-  regulacao:   { rotulo: 'Regulação',   carregar: () => import('./telas/regulacao.js') },
+  sigtap:      { rotulo: 'SIGTAP',      carregar: () => import('./telas/sigtap.js'), profissional: true },
+  regulacao:   { rotulo: 'Regulação',   carregar: () => import('./telas/regulacao.js'), profissional: true },
   cadastros:   { rotulo: 'Cadastros',   carregar: () => import('./telas/cadastros.js') },
-  ferramentas: { rotulo: 'Ferramentas', carregar: () => import('./telas/ferramentas.js') },
+  ferramentas: { rotulo: 'Ferramentas', carregar: () => import('./telas/ferramentas.js'), profissional: true },
   exemplos:    { rotulo: 'Exemplos',    carregar: () => import('./telas/exemplos.js'), soTeste: true },
   importar:    { rotulo: 'Importar',    carregar: () => import('./telas/importar.js'), escondido: true },
   juntar:      { rotulo: 'Juntar PDFs', carregar: () => import('./telas/juntar-pdf.js'), escondido: true },
   declaracao:  { rotulo: 'Declaração de ciência', carregar: () => import('./telas/declaracao.js'), escondido: true },
   ecg:         { rotulo: 'Juntar ECG',  carregar: () => import('./telas/ecg.js'), escondido: true },
   documentos:  { rotulo: 'Documentos em PDF', carregar: () => import('./telas/documentos.js'), escondido: true },
-  formularios: { rotulo: 'Formulários pré-preenchidos', carregar: () => import('./telas/formularios.js'), escondido: true },
-  enmg:        { rotulo: 'Eletroneuromiografia', carregar: () => import('./telas/enmg.js'), escondido: true },
+  formularios: { rotulo: 'Formulários pré-preenchidos', carregar: () => import('./telas/formularios.js'), escondido: true, profissional: true },
+  enmg:        { rotulo: 'Eletroneuromiografia', carregar: () => import('./telas/enmg.js'), escondido: true, profissional: true },
   admin:       { rotulo: 'Admin',       carregar: () => import('./telas/admin.js'), soAdmin: true }
 };
 
@@ -41,8 +41,8 @@ export const SUB_FERRAMENTAS = [
   { chave: 'declaracao', icone: '📝', rotulo: 'Declaração de ciência',  desc: 'Nome ou nome da mãe diferente entre certidão, CPF e CELK.', tela: 'declaracao' },
   { chave: 'ecg',      icone: '💓', rotulo: 'Juntar ECG',               desc: 'Eletro digitalizado em 2 partes → 1 folha A4.', tela: 'ecg' },
   { chave: 'documentos', icone: '🪪', rotulo: 'Documentos em PDF',     desc: 'Foto do RG, CNH ou comprovante de endereço → folha A4.', tela: 'documentos' },
-  { chave: 'formularios', icone: '🗂️', rotulo: 'Formulários pré-preenchidos', desc: 'Bariátrica, eletroneuromiografia, PTS e AIH com os dados do paciente.', tela: 'formularios' },
-  { chave: 'enmg',     icone: '⚡', rotulo: 'Eletroneuromiografia',     desc: 'Formulário do Estado em HTML: preenche na folha, lê o espelho CELK e marca o verso.', tela: 'enmg' },
+  { chave: 'formularios', icone: '🗂️', rotulo: 'Formulários pré-preenchidos', desc: 'Bariátrica, eletroneuromiografia, PTS e AIH com os dados do paciente.', tela: 'formularios', profissional: true },
+  { chave: 'enmg',     icone: '⚡', rotulo: 'Eletroneuromiografia',     desc: 'Formulário do Estado em HTML: preenche na folha, lê o espelho CELK e marca o verso.', tela: 'enmg', profissional: true },
   { chave: 'unidade',  icone: '✏️', rotulo: 'Dados da unidade',         desc: 'Nome, município, e-mail da secretaria e brasão.' },
   { chave: 'cartoes',  icone: '💳', rotulo: 'Conferir Cartões SUS',     desc: 'Confere o CNS e o CPF de profissionais e pacientes.' },
   { chave: 'teste-ia', icone: '🔌', rotulo: 'Acesso à IA',              desc: 'Confere se a IA está respondendo.' },
@@ -59,6 +59,7 @@ export const SUB_FERRAMENTAS = [
  */
 export function ferramentasVisiveis() {
   return SUB_FERRAMENTAS.filter((f) => {
+    if (dados.souProfissional() && !f.profissional) return false;   // profissional: só os formulários
     if (f.soComputador && !dados.desktop) return false;
     if (f.soAdmin && !(dados.souAdmin() || dados.desktop)) return false;
     return true;
@@ -72,7 +73,12 @@ function unidadeDeTeste() {
   const nome = (dados.sessao.unidade && dados.sessao.unidade.nome) || '';
   return nome.trim().toUpperCase() === 'TESTE';
 }
+/**
+ * Login de profissional (médica, enfermeira, fisioterapeuta): só as telas marcadas
+ * com "profissional: true". O banco também barra o resto (políticas do Supabase).
+ */
 function podeVer(t) {
+  if (dados.souProfissional() && !t.profissional) return false;
   if (t.soAdmin && !dados.souAdmin()) return false;
   if (t.soTeste && !(unidadeDeTeste() || dados.souAdmin())) return false;
   return true;
@@ -187,8 +193,9 @@ export function atualizarSubtitulo() {
 
 async function abrirTelaDoEndereco() {
   const m = location.hash.match(/^#\/([a-z]+)/);
-  let chave = m ? m[1] : 'apac';
-  if (!TELAS[chave] || !podeVer(TELAS[chave])) chave = 'apac';
+  const inicial = dados.souProfissional() ? 'enmg' : 'apac';
+  let chave = m ? m[1] : inicial;
+  if (!TELAS[chave] || !podeVer(TELAS[chave])) chave = inicial;
 
   document.querySelectorAll('.menu a').forEach((a) => a.classList.toggle('ativo', a.dataset.tela === chave));
   const area = document.getElementById('tela');

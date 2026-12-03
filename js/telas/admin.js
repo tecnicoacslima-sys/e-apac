@@ -213,6 +213,7 @@ async function abaUsuarios(area) {
           ...unidades.map((u) => h('option', { value: u.id, selected: u.id === p.unidade_id }, u.nome)));
         const selPapel = h('select', { disabled: eu },
           h('option', { value: 'usuario', selected: p.papel === 'usuario' }, 'Usuário'),
+          h('option', { value: 'profissional', selected: p.papel === 'profissional' }, 'Profissional (médico, enfermeiro, fisio)'),
           h('option', { value: 'admin', selected: p.papel === 'admin' }, 'Administrador'));
         const salvar = async (campos) => {
           try { await dados.atualizarPerfil(p.user_id, campos); toast('Salvo.', p.email, 'ok', 3); }
@@ -234,7 +235,8 @@ async function abaUsuarios(area) {
     const email = h('input', { type: 'email' });
     const nome = h('input');
     const un = h('select', null, ...unidades.map((u) => h('option', { value: u.id }, u.nome)));
-    const papel = h('select', null, h('option', { value: 'usuario' }, 'Usuário'), h('option', { value: 'admin' }, 'Administrador'));
+    const papel = h('select', null, h('option', { value: 'usuario' }, 'Usuário'),
+      h('option', { value: 'profissional' }, 'Profissional (médico, enfermeiro, fisio)'), h('option', { value: 'admin' }, 'Administrador'));
     const status = h('div');
     const janela = modal({
       titulo: '✉️ Convidar usuário',
@@ -243,7 +245,8 @@ async function abaUsuarios(area) {
         h('div', { class: 'campo' }, h('label', null, 'Nome'), nome),
         h('div', { class: 'campo' }, h('label', null, 'Unidade'), un),
         h('div', { class: 'campo' }, h('label', null, 'Papel'), papel),
-        h('p', { class: 'mudo pequeno' }, 'A pessoa recebe um e-mail com um link para criar a senha.'),
+        h('p', { class: 'mudo pequeno' }, 'A pessoa recebe um e-mail com um link para criar a senha. ' +
+          'Profissional vê só SIGTAP, Regulação, Formulários pré-preenchidos e Eletroneuromiografia.'),
         status),
       botoes: [{ texto: 'Cancelar' }, { texto: 'Enviar convite', classe: 'principal', acao: async (fechar) => {
         const btn = janela.el.querySelector('.modal-rodape .principal');
