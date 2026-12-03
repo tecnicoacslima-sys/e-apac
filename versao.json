@@ -1,6 +1,6 @@
 {
- "versao": "20261202T1600",
- "gerado": "2026-12-02T20:00:00.000Z",
+ "versao": "20261202T2230",
+ "gerado": "2026-12-03T02:30:00.000Z",
  "arquivos": [
   "config.js",
   "css/app.css",
@@ -14,7 +14,6 @@
   "js/lib/copia.js",
   "js/lib/declaracao.js",
   "js/lib/endereco.js",
-  "js/lib/enmg.js",
   "js/lib/espelho-celk.js",
   "js/lib/fatura.js",
   "js/lib/formulario.js",
