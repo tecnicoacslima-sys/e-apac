@@ -116,13 +116,31 @@ function listaMeus(lista, atualizar) {
 // ============================================================
 let ultimoTotal = null;
 let timer = null;
+let somCtx = null;
+let somPendente = false;      // chegou pedido mas o navegador ainda não deixou tocar
 
-/** Dois toques curtos (sem arquivo de som). O navegador só toca depois de algum clique na página. */
+/**
+ * O navegador só deixa a página tocar som depois de um clique nela.
+ * Então o som é "destravado" no primeiro clique; se chegou pedido antes
+ * disso, ele toca nesse primeiro clique.
+ */
+function destravarSom() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  if (!somCtx) somCtx = new Ctx();
+  const tocar = () => { if (somPendente) { somPendente = false; tocarAviso(); } };
+  if (somCtx.state === 'suspended') somCtx.resume().then(tocar).catch(() => {}); else tocar();
+}
+['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, destravarSom, { capture: true }));
+
+/** Dois toques curtos (sem arquivo de som). */
 function tocarAviso() {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
-    const ctx = new Ctx();
+    if (!somCtx) somCtx = new Ctx();
+    const ctx = somCtx;
+    if (ctx.state !== 'running') { somPendente = true; ctx.resume().catch(() => {}); return; }
     [[880, 0], [1175, 0.22]].forEach(([freq, t]) => {
       const o = ctx.createOscillator(); const g = ctx.createGain();
       o.type = 'sine'; o.frequency.value = freq;
@@ -132,7 +150,6 @@ function tocarAviso() {
       o.connect(g); g.connect(ctx.destination);
       o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.22);
     });
-    setTimeout(() => ctx.close(), 1000);
   } catch (e) { /* sem som */ }
 }
 
@@ -151,7 +168,7 @@ export function iniciarAvisoPedidos(onde) {
       const n = await dados.contarPedidosPendentes();
       texto.textContent = '🔔 ' + n + (n === 1 ? ' pedido de cadastro de paciente esperando você' : ' pedidos de cadastro de paciente esperando você');
       aviso.classList.toggle('ativo', n > 0);
-      if (ultimoTotal !== null && n > ultimoTotal) {
+      if ((ultimoTotal === null && n > 0) || (ultimoTotal !== null && n > ultimoTotal)) {
         tocarAviso();
         aviso.classList.remove('ativo'); void aviso.offsetWidth; aviso.classList.add('ativo');   // pisca de novo
       }
@@ -172,26 +189,30 @@ export async function abrirListaAdm() {
   try { lista = await dados.listarPedidosCadastro({ limite: 60 }); } catch (e) { toast(e.message, 'Erro', 'erro'); return; }
   const pend = lista.filter((p) => p.status === 'pendente');
   const resolvidos = lista.filter((p) => p.status !== 'pendente').slice(0, 10);
-  const item = (p) => h('div', { class: 'ped-item' },
+  const item = (p) => {
+    const campoResp = h('input', { type: 'text', maxlength: 300, placeholder: 'Resposta para ' + (p.criado_por_nome || 'a profissional') + ' (opcional). Ex.: cadastrado, pode buscar pelo Cartão SUS' });
+    return h('div', { class: 'ped-item' },
     h('div', null, h('b', null, p.termo), selo(p.status)),
     h('div', { class: 'meta' }, 'Pedido por ' + (p.criado_por_nome || 'profissional') + ' em ' + quando(p.criado_em)),
     p.recado ? h('div', { class: 'recado' }, '📝 ' + p.recado) : null,
     p.resposta ? h('div', { class: 'recado' }, '💬 ' + p.resposta) : null,
+    p.status === 'pendente' ? h('div', { class: 'campo', style: { margin: '8px 0 0' } }, h('label', null, '💬 Responder'), campoResp) : null,
     p.status === 'pendente' ? h('div', { class: 'acoes' },
       h('button', { type: 'button', class: 'btn pequeno principal', onclick: () => {
         janela.fechar();
-        window.__pedidoParaCadastrar = p;     // a tela Pacientes abre o "Novo paciente" já com este pedido
-        if (location.hash.startsWith('#/pacientes')) window.dispatchEvent(new Event('pedido-cadastrar'));
-        else location.hash = '#/pacientes';
+        // a resposta escrita vai junto quando o paciente for salvo
+        try { sessionStorage.setItem('pedido-resposta-' + p.id, campoResp.value.trim()); } catch (e) { /* sem problema */ }
+        // a tela Pacientes lê o número do pedido no endereço e abre o "Novo paciente" já com ele
+        location.hash = '#/pacientes/pedido/' + p.id;
       } }, '➕ Cadastrar agora'),
-      h('button', { type: 'button', class: 'btn pequeno', onclick: () => responder(p, 'atendido', 'Já estava cadastrado') }, '✅ Já está no cadastro'),
-      h('button', { type: 'button', class: 'btn pequeno', onclick: () => responder(p, 'recusado') }, '✖ Não dá para cadastrar')) : null);
-  async function responder(p, status, padrao = '') {
-    let resposta = padrao;
-    if (status === 'recusado') {
-      resposta = window.prompt('Motivo (a profissional vê esta resposta):', 'Espelho do CELK não encontrado');
-      if (resposta === null) return;
-    } else if (!await confirmar('Marcar como atendido', 'Avisar que <b>' + esc(p.termo) + '</b> já está no cadastro?', { sim: 'Sim, avisar' })) return;
+      h('button', { type: 'button', class: 'btn pequeno', onclick: () => responder(p, 'atendido', campoResp.value.trim() || 'Já estava cadastrado, pode buscar pelo Cartão SUS') }, '✅ Já está no cadastro'),
+      h('button', { type: 'button', class: 'btn pequeno', onclick: () => {
+        if (!campoResp.value.trim()) { campoResp.focus(); campoResp.placeholder = 'Escreva o motivo aqui (ela vai ler) e clique de novo'; toast('Escreva o motivo no campo "Responder".', 'Falta o motivo', 'aviso', 4); return; }
+        responder(p, 'recusado', campoResp.value.trim());
+      } }, '✖ Não dá para cadastrar')) : null);
+  };
+  async function responder(p, status, resposta = '') {
+    if (status === 'atendido' && !await confirmar('Marcar como atendido', 'Avisar que <b>' + esc(p.termo) + '</b> já está no cadastro?', { sim: 'Sim, avisar' })) return;
     try {
       await dados.responderPedidoCadastro(p.id, status, { resposta });
       toast('Resposta enviada para ' + (p.criado_por_nome || 'a profissional') + '.', '✅ Pronto', 'ok', 4);

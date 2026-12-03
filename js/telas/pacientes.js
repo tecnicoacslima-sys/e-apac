@@ -37,17 +37,22 @@ export async function montar(area) {
       h('div', { style: { marginTop: '10px' } }, botoesPagina))));
   busca.focus();
   await carregar();
-  // veio do aviso "Pedidos de cadastro" → abre o Novo paciente com o pedido
-  if (!ouvindoPedido) { ouvindoPedido = true; window.addEventListener('pedido-cadastrar', abrirPedidoPendente); }
-  abrirPedidoPendente();
+  // veio do aviso "Pedidos de cadastro" (#/pacientes/pedido/123) → abre o Novo paciente com o pedido
+  await abrirPedidoDoEndereco();
 }
 
-let ouvindoPedido = false;
-function abrirPedidoPendente() {
-  const ped = window.__pedidoParaCadastrar;
-  if (!ped) return;
-  window.__pedidoParaCadastrar = null;
-  editar(null, ped);
+async function abrirPedidoDoEndereco() {
+  const m = location.hash.match(/^#\/pacientes\/pedido\/(\d+)/);
+  if (!m) return;
+  history.replaceState(null, '', '#/pacientes');      // recarregar a página não abre de novo
+  try {
+    const lista = await dados.listarPedidosCadastro({ limite: 100 });
+    const ped = lista.find((x) => String(x.id) === m[1]);
+    if (!ped) { toast('Não achei esse pedido.', 'Pedido de cadastro', 'aviso'); return; }
+    if (ped.status !== 'pendente') { toast('Esse pedido já foi respondido.', 'Pedido de cadastro', 'aviso'); return; }
+    try { ped.resposta_rascunho = sessionStorage.getItem('pedido-resposta-' + ped.id) || ''; sessionStorage.removeItem('pedido-resposta-' + ped.id); } catch (e) { /* ok */ }
+    editar(null, ped);
+  } catch (e) { toast(e.message, 'Erro', 'erro'); }
 }
 
 async function carregar() {
@@ -176,7 +181,7 @@ async function editar(id, pedido = null) {
             const salvo = await dados.salvarPaciente(novo);
             if (pedido) {
               try {
-                await dados.responderPedidoCadastro(pedido.id, 'atendido', { pacienteId: salvo && salvo.id });
+                await dados.responderPedidoCadastro(pedido.id, 'atendido', { pacienteId: salvo && salvo.id, resposta: pedido.resposta_rascunho || 'Cadastrado, pode buscar pelo Cartão SUS' });
                 window.dispatchEvent(new Event('pedidos-mudaram'));
               } catch (e) { toast('Paciente salvo, mas não consegui marcar o pedido: ' + e.message, '⚠️', 'aviso'); }
             }
