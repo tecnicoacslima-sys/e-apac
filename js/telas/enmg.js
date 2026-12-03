@@ -223,8 +223,8 @@ export async function montar(area) {
   const L = (...filhos) => h('div', { class: 'enmg-l' }, ...filhos);
   const lab = (t) => h('label', null, t);
   const topo = () => h('div', { class: 'enmg-topo' },
-    h('img', { class: 'sus', src: IMG('logo-sus.png'), alt: 'SUS' }),
-    h('img', { class: 'mt', src: IMG('logo-mt.png'), alt: 'Governo de Mato Grosso' }));
+    h('img', { class: 'sus', src: IMG('logo-sus.svg'), alt: 'SUS' }),
+    h('img', { class: 'mt', src: IMG('logo-mt.svg'), alt: 'Governo de Mato Grosso' }));
 
   const frente = h('div', { class: 'enmg-folha' },
     topo(),
@@ -265,7 +265,7 @@ export async function montar(area) {
   const SVGNS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(SVGNS, 'svg');
   svg.setAttribute('viewBox', '0 0 ' + MAPA.w + ' ' + MAPA.h);
-  const fig = h('div', { class: 'enmg-fig f-circulo' }, h('img', { src: IMG('mapa-corpo.png'), alt: 'Mapa do corpo' }), svg);
+  const fig = h('div', { class: 'enmg-fig f-circulo' }, h('img', { src: IMG('mapa-corpo.svg'), alt: 'Mapa do corpo' }), svg);
   const verso = h('div', { class: 'enmg-folha' }, topo(), h('div', { class: 'verso-tit' }, 'Assinale as alterações sensitivas:'), fig);
 
   let objs = [];                 // { id, tipo: circulo|linha|texto|livre, ... }
