@@ -53,14 +53,14 @@ const ESTILO = `
 .enmg-l { display: flex; align-items: flex-end; gap: 1.5mm; height: 7.4mm; white-space: nowrap; }
 .enmg-l > label { flex: none; }
 .enmg-l b { font-weight: bold; }
-.enmg-f { flex: 1 1 0; min-width: 0; border: 0; border-bottom: 1px solid #222; background: transparent; padding: 0 1mm 0.4mm; height: 6mm;
+.enmg-f { flex: 1 1 0; min-width: 0; border: 0; border-radius: 3px; background: #EAF1FB; padding: 0 1.2mm 0.2mm; height: 6mm;
   font: 600 10.5pt Arial, Helvetica, sans-serif; color: #0B2A6B; text-transform: uppercase; outline: none; border-radius: 0; }
-.enmg-f:focus { background: #EEF5FF; }
+.enmg-f:focus { background: #DCE9FA; box-shadow: 0 0 0 1px #6C9BD8; }
 .enmg-f.fixo { flex: none; }
-.enmg-pauta { display: block; width: 100%; border: 0; resize: none; outline: none; padding: 0 1mm; box-sizing: border-box; overflow: hidden;
-  font: 10.5pt Arial, Helvetica, sans-serif; color: #0B2A6B; --lh: 6.2mm; line-height: var(--lh);
-  background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--lh) - 1px), #222 calc(var(--lh) - 1px), #222 var(--lh)); }
-.enmg-pauta:focus { background-color: #F4F8FF; }
+.enmg-pauta { display: block; width: 100%; border: 1px dashed #9DB6D6; border-radius: 4px; resize: none; outline: none; padding: 0 1.5mm; box-sizing: border-box; overflow: hidden;
+  font: 10.5pt Arial, Helvetica, sans-serif; color: #0B2A6B; --lh: 6.2mm; line-height: var(--lh); background: #EAF1FB; }
+.enmg-pauta::placeholder { color: #7D93B0; font-style: italic; }
+.enmg-pauta:focus { background: #DCE9FA; border-color: #6C9BD8; }
 .enmg-pauta.cheio { box-shadow: inset 3px 0 0 var(--erro); }
 .enmg-item { margin: 1.6mm 0 0.3mm; }
 .enmg-segs { display: flex; justify-content: space-between; align-items: center; margin: 1mm 2mm 2mm 0; }
@@ -110,7 +110,8 @@ body.enmg-imprimindo > :not(#enmg-impressao) { display: none !important; }
   #enmg-impressao .so-tela, #enmg-impressao .sel-ui { display: none !important; }
   #enmg-impressao .enmg-txt { border-color: transparent !important; background: transparent; }
   #enmg-impressao .enmg-txt:empty { display: none; }
-  #enmg-impressao .enmg-f:focus, #enmg-impressao .enmg-pauta:focus { background-color: transparent; }
+  #enmg-impressao .enmg-f, #enmg-impressao .enmg-pauta { background: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+  #enmg-impressao .enmg-pauta::placeholder, #enmg-impressao .enmg-f::placeholder { color: transparent; }
   #enmg-impressao .enmg-pauta.cheio { box-shadow: none; }
 }
 `;
@@ -142,7 +143,7 @@ export async function montar(area) {
     dataSolic: campo({ inputmode: 'numeric', maxlength: 10, value: hojeBR(), style: { textAlign: 'center' } })
   };
   // número e complemento ficam guardados para remontar o endereço quando o CEP muda
-  const extra = { numero: '', complemento: '' };
+  const extra = { numero: '', complemento: '', rua: '', bairro: '' };
 
   // letra diminui sozinha quando o texto não cabe no traço
   function caber(el) {
@@ -171,23 +172,28 @@ export async function montar(area) {
   const avisos = h('div', { class: 'enmg-avisos' });
   function conferirDocs(extras = []) {
     const a = extras.slice();
+    const ja = extras.join(' ');
     const cns = soDigitos(f.cns.value);
-    if (cns && motivoCNSInvalido(cns)) a.push('Cartão SUS ' + motivoCNSInvalido(cns) + '.');
+    if (cns && motivoCNSInvalido(cns) && !/Cartão SUS/.test(ja)) a.push('Cartão SUS ' + motivoCNSInvalido(cns) + '.');
     const cpf = soDigitos(f.cpf.value);
-    if (cpf && (cpf.length !== 11 || !validarCPF(cpf))) a.push('CPF com dígito errado.');
+    if (cpf && (cpf.length !== 11 || !validarCPF(cpf)) && !/CPF/.test(ja)) a.push('CPF com dígito errado.');
     avisos.textContent = a.join(' · ');
   }
 
+  const montarEndereco = (rua, bairro) => {
+    const linha = [rua, extra.numero ? 'Nº ' + extra.numero : '', extra.complemento].filter(Boolean).join(', ').toUpperCase();
+    return [linha, String(bairro || '').toUpperCase()].filter(Boolean).join(' – ');
+  };
   async function preencherCep() {
     const cep = soDigitos(f.cep.value);
     if (cep.length !== 8) return;
     try {
       const r = await buscarCep(cep);
       if (!r) return;
-      const rua = [r.logradouro, extra.numero ? 'Nº ' + extra.numero : '', extra.complemento].filter(Boolean).join(', ').toUpperCase();
-      por(f.end, [rua, String(r.bairro || '').toUpperCase()].filter(Boolean).join(' – '));
-      if (r.municipio) por(f.mun, r.municipio.toUpperCase());
-      if (r.uf) por(f.uf, r.uf.toUpperCase());
+      // rua e bairro vindos do espelho valem mais que os do CEP (CEP geral da cidade não tem rua)
+      if (!extra.rua && !extra.bairro && (r.logradouro || r.bairro)) por(f.end, montarEndereco(r.logradouro, r.bairro));
+      if (r.municipio && !f.mun.value.trim()) por(f.mun, r.municipio.toUpperCase());
+      if (r.uf && !f.uf.value.trim()) por(f.uf, r.uf.toUpperCase());
     } catch (e) { /* endereço fica para digitar */ }
   }
 
@@ -206,9 +212,9 @@ export async function montar(area) {
     t.ajustar = ajustar;
     return t;
   };
-  const clinicos = pauta(3, 'natureza da lesão, tempo de evolução, sintomas');
-  const motor = pauta(4, 'distribuição e intensidade');
-  const sensitivo = pauta(4, 'tipo, intensidade, distribuição — marque também no verso');
+  const clinicos = pauta(3, 'Clique aqui e digite: natureza da lesão, tempo de evolução, sintomas');
+  const motor = pauta(4, 'Clique aqui e digite: distribuição e intensidade');
+  const sensitivo = pauta(4, 'Clique aqui e digite: tipo, intensidade, distribuição — marque também no verso');
   const segs = {};
   const caixa = (s) => { segs[s] = h('input', { type: 'checkbox', class: 'enmg-caixa' }); return h('label', null, segs[s], s); };
   const segOutros = h('input', { type: 'checkbox', class: 'enmg-caixa' });
@@ -514,8 +520,11 @@ export async function montar(area) {
     por(f.mae, String(p.mae || '').toUpperCase());
     por(f.tel, fmtTelefone(p.telefone));
     extra.numero = String(p.numero || '').toUpperCase(); extra.complemento = String(p.complemento || '').toUpperCase();
+    extra.rua = String(p.rua || '').toUpperCase(); extra.bairro = String(p.bairro || '').toUpperCase();
     por(f.cep, fmtCep(p.cep));
-    por(f.end, [extra.numero ? 'Nº ' + extra.numero : '', extra.complemento].filter(Boolean).join(', '));
+    por(f.end, montarEndereco(extra.rua, extra.bairro));
+    if (p.municipio) por(f.mun, String(p.municipio).toUpperCase());
+    if (p.uf) por(f.uf, String(p.uf).toUpperCase());
     if (soDigitos(p.cep).length === 8) preencherCep();
   }
 
@@ -545,7 +554,16 @@ export async function montar(area) {
   });
   campoBusca.addEventListener('input', () => buscar(campoBusca.value));
 
-  // espelho do CELK (PDF)
+  // espelho do CELK (PDF) — rua, bairro e cidade vêm direto do texto do espelho
+  function enderecoDoEspelho(texto) {
+    const linha = (re) => { const m = texto.match(re); return m ? m[1].trim() : ''; };
+    const tipo = linha(/Tp\.?\s*Logradouro:[ \t]*([^\n\r]*)/i);
+    let rua = linha(/^[ \t]*Logradouro:[ \t]*([^\n\r]*)/im).split(/\s+N[.°º]:?\s*\d/)[0].split(/Complemento:|Bairro:/i)[0].trim();
+    if (rua && tipo && !new RegExp('^' + tipo + '\\b', 'i').test(rua)) rua = tipo + ' ' + rua;
+    const bairro = linha(/Bairro:[ \t]*([^\n\r]*)/i).split(/Cidade:|CEP:|N[.°º]:?\s*\d/i)[0].trim();
+    const cid = texto.match(/Cidade:\s*(?:\(\s*\d+\s*\))?\s*([^\n\r]*?)\s+UF:\s*([A-Z]{2})/i);
+    return { rua, bairro, municipio: cid ? cid[1].trim() : '', uf: cid ? cid[2] : '' };
+  }
   const arquivoEspelho = h('input', { type: 'file', accept: 'application/pdf,.pdf', style: { display: 'none' } });
   const bEspelho = h('button', { type: 'button', class: 'btn', title: 'Para quem ainda não está no cadastro do site', onclick: () => arquivoEspelho.click() }, '📄 Ler espelho CELK');
   async function lerEspelho(arq) {
@@ -557,7 +575,8 @@ export async function montar(area) {
       if (!t.temTexto) { alerta('Espelho sem texto', 'Esse PDF parece ser uma imagem (foto ou digitalização). Baixe o espelho direto do CELK, ou digite os dados na folha.'); return; }
       const d = interpretarTextoEspelho(t.texto);
       if (!d.nome) { alerta('Não reconheci o espelho', 'Não achei o nome do paciente nesse PDF. Confira se é o espelho do cadastro do CELK.'); return; }
-      carregar({ nome: d.nome, nascimento: d.nascimento, sexo: d.sexo, cns: d.cns, cpf: d.cpf, mae: d.mae, telefone: d.telefone, cep: d.cep, numero: d.numCasa, complemento: d.complemento });
+      const end = enderecoDoEspelho(t.texto);
+      carregar(Object.assign({ nome: d.nome, nascimento: d.nascimento, sexo: d.sexo, cns: d.cns, cpf: d.cpf, mae: d.mae, telefone: d.telefone, cep: d.cep, numero: d.numCasa, complemento: d.complemento }, end));
       const falta = camposFaltantes(d);
       conferirDocs(falta.length ? ['Espelho sem: ' + falta.join(', ')] : []);
       toast(d.nome, '✅ Dados do espelho CELK', 'ok', 4);
