@@ -24,6 +24,7 @@ const TELAS = {
   ecg:         { rotulo: 'Juntar ECG',  carregar: () => import('./telas/ecg.js'), escondido: true },
   documentos:  { rotulo: 'Documentos em PDF', carregar: () => import('./telas/documentos.js'), escondido: true },
   formularios: { rotulo: 'Formulários pré-preenchidos', carregar: () => import('./telas/formularios.js'), escondido: true },
+  enmg:        { rotulo: 'Eletroneuromiografia', carregar: () => import('./telas/enmg.js'), escondido: true },
   admin:       { rotulo: 'Admin',       carregar: () => import('./telas/admin.js'), soAdmin: true }
 };
 
@@ -41,6 +42,7 @@ export const SUB_FERRAMENTAS = [
   { chave: 'ecg',      icone: '💓', rotulo: 'Juntar ECG',               desc: 'Eletro digitalizado em 2 partes → 1 folha A4.', tela: 'ecg' },
   { chave: 'documentos', icone: '🪪', rotulo: 'Documentos em PDF',     desc: 'Foto do RG, CNH ou comprovante de endereço → folha A4.', tela: 'documentos' },
   { chave: 'formularios', icone: '🗂️', rotulo: 'Formulários pré-preenchidos', desc: 'Bariátrica, eletroneuromiografia, PTS e AIH com os dados do paciente.', tela: 'formularios' },
+  { chave: 'enmg',     icone: '⚡', rotulo: 'Eletroneuromiografia',     desc: 'Formulário do Estado completo: parte clínica e mapa do corpo.', tela: 'enmg' },
   { chave: 'unidade',  icone: '✏️', rotulo: 'Dados da unidade',         desc: 'Nome, município, e-mail da secretaria e brasão.' },
   { chave: 'cartoes',  icone: '💳', rotulo: 'Conferir Cartões SUS',     desc: 'Confere o CNS e o CPF de profissionais e pacientes.' },
   { chave: 'teste-ia', icone: '🔌', rotulo: 'Acesso à IA',              desc: 'Confere se a IA está respondendo.' },

@@ -189,7 +189,7 @@ const ABREVIACOES = [[/\bRESIDENCIAL\b/g, 'RES.'], [/\bJARDIM\b/g, 'JD.'], [/\bL
 const TAM_LEGIVEL = 7;
 
 /** Escreve o texto no lugar, diminuindo a letra (e abreviando, se preciso) até caber na largura máxima. */
-function escrever(pagina, fonte, texto, pos, tamPadrao) {
+export function escrever(pagina, fonte, texto, pos, tamPadrao) {
   if (!texto) return;
   const PDFLib = window.PDFLib;
   const cor = PDFLib.rgb(0, 0, 0.45);
@@ -212,7 +212,7 @@ function escrever(pagina, fonte, texto, pos, tamPadrao) {
 }
 
 /** Troca letras que a fonte padrão do PDF não tem (ex.: travessão de outros teclados). */
-function textoSeguro(t, fonte) {
+export function textoSeguro(t, fonte) {
   return String(t || '').split('').map((c) => {
     try { fonte.encodeText(c); return c; } catch (e) { return c === '–' || c === '—' ? '-' : '?'; }
   }).join('');

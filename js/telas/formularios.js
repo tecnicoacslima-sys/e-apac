@@ -43,7 +43,7 @@ const DESCRICOES = {
   bariatrica1: 'Médico. Critérios de inclusão e exclusão. Preenche também estabelecimento, CNES e IMC.',
   bariatrica2: 'Nutricionista. Preenche também peso, altura e IMC do exame físico.',
   bariatrica3: 'Psicólogo. Pede o nome da mãe e do pai.',
-  enmg: 'Obrigatório junto com o pedido de ENMG. O verso (mapa do corpo) vai em branco para o médico.',
+  enmg: 'Só a identificação; o verso vai em branco. Para digitar a parte clínica e pintar o mapa do corpo, use Ferramentas ▸ Eletroneuromiografia.',
   pts: 'Só a parte 1 (identificação).',
   aih: 'Estabelecimento solicitante, CNES e identificação do paciente. A justificativa é do médico.'
 };

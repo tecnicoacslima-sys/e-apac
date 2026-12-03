@@ -1,6 +1,6 @@
 {
- "versao": "20261127T1843",
- "gerado": "2026-11-27T22:43:14.000Z",
+ "versao": "20261202T1600",
+ "gerado": "2026-12-02T20:00:00.000Z",
  "arquivos": [
   "config.js",
   "css/app.css",
@@ -14,6 +14,7 @@
   "js/lib/copia.js",
   "js/lib/declaracao.js",
   "js/lib/endereco.js",
+  "js/lib/enmg.js",
   "js/lib/espelho-celk.js",
   "js/lib/fatura.js",
   "js/lib/formulario.js",
@@ -42,6 +43,7 @@
   "js/telas/declaracao.js",
   "js/telas/documentos.js",
   "js/telas/ecg.js",
+  "js/telas/enmg.js",
   "js/telas/exemplos.js",
   "js/telas/ferramentas.js",
   "js/telas/formularios.js",
