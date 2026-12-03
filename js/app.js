@@ -151,7 +151,7 @@ function montarEstrutura() {
       h('span', { id: 'subtitulo-unidade' }, subtituloUnidade(u))),
     menu,
     h('div', { class: 'usuario' },
-      h('span', null, p.nome || p.email),
+      h('span', null, (p.tratamento ? p.tratamento + ' ' : '') + (p.nome || p.email)),
       h('button', { type: 'button', onclick: async () => { await dados.sair(); } }, 'Sair'))));
   // aviso de pedidos de cadastro (só para o administrativo; a profissional é quem pede)
   const faixa = h('div', { id: 'faixa-avisos' });

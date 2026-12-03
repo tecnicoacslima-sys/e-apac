@@ -196,12 +196,13 @@ async function gerarCodigo(u) {
 // ============================================================
 // USUÁRIOS
 // ============================================================
+const TRATAMENTOS = ['', 'Dr.', 'Dra.', 'Enf.', 'Ft.', 'Psic.', 'Nutr.'];
 async function abaUsuarios(area) {
   const corpo = h('tbody');
   let unidades = [];
 
   const carregar = async () => {
-    corpo.innerHTML = '<tr><td colspan="4"><div class="carregando"><span class="spinner"></span>Carregando…</div></td></tr>';
+    corpo.innerHTML = '<tr><td colspan="5"><div class="carregando"><span class="spinner"></span>Carregando…</div></td></tr>';
     try {
       const [perfis, us] = await Promise.all([dados.listarPerfis(), dados.listarUnidades()]);
       unidades = us;
@@ -222,13 +223,19 @@ async function abaUsuarios(area) {
         };
         selUn.addEventListener('change', () => salvar({ unidade_id: selUn.value || null }));
         selPapel.addEventListener('change', () => salvar({ papel: selPapel.value }));
+        // tratamento + nome: aparecem no canto de cima ("Dra. Naiara") e nos pedidos de cadastro
+        const selTrat = h('select', { title: 'Tratamento' }, ...TRATAMENTOS.map((t) => h('option', { value: t, selected: (p.tratamento || '') === t }, t || '—')));
+        const campoNome = h('input', { type: 'text', value: p.nome || '', placeholder: 'Nome', maxlength: 60, style: { minWidth: '140px' } });
+        selTrat.addEventListener('change', () => salvar({ tratamento: selTrat.value }));
+        campoNome.addEventListener('change', () => salvar({ nome: campoNome.value.trim() }));
         corpo.appendChild(h('tr', null,
-          h('td', null, h('strong', null, p.email), p.nome ? h('div', { class: 'mudo pequeno' }, p.nome) : null),
+          h('td', null, h('strong', null, p.email)),
+          h('td', null, h('div', { style: { display: 'flex', gap: '4px' } }, selTrat, campoNome)),
           h('td', null, selUn), h('td', null, selPapel),
           h('td', { class: 'mudo pequeno' }, eu ? '(você)' : '')));
       });
     } catch (e) {
-      corpo.innerHTML = '<tr><td colspan="4"><div class="msg erro">' + esc(e.message) + '</div></td></tr>';
+      corpo.innerHTML = '<tr><td colspan="5"><div class="msg erro">' + esc(e.message) + '</div></td></tr>';
     }
   };
 
@@ -269,7 +276,7 @@ async function abaUsuarios(area) {
   area.append(h('div', { class: 'card' }, h('div', { class: 'card-conteudo' },
     h('div', { class: 'botoes', style: { marginBottom: '10px' } }, h('button', { class: 'btn principal', onclick: convidar }, '✉️ Convidar usuário')),
     h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela' },
-      h('thead', null, h('tr', null, h('th', null, 'E-mail'), h('th', null, 'Unidade'), h('th', null, 'Papel'), h('th', null, ''))),
+      h('thead', null, h('tr', null, h('th', null, 'E-mail'), h('th', null, 'Como aparece (tratamento e nome)'), h('th', null, 'Unidade'), h('th', null, 'Papel'), h('th', null, ''))),
       corpo)))));
   carregar();
 }
