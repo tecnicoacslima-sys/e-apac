@@ -7,7 +7,7 @@
  * Ferramentas:
  *   📊 Consumo da IA · 🔌 Testar acesso à IA · 💳 Conferir Cartões SUS
  *   ✏️ Dados da unidade (+ brasão) · 📥 Importar planilha antiga
- *   📎 Juntar PDFs · 📝 Declaração de ciência, 💓 Juntar ECG, 🪪 Documentos em PDF e 🗂️ Formulários pré-preenchidos (telas próprias) · 💾 Cópia de segurança · 📥 Atualizar tabela SIGTAP (.zip) — só o administrador (e o computador)
+ *   📎 Juntar PDFs · 📝 Declaração de ciência, 💓 Juntar ECG, 🪪 Documentos em PDF e bloco 📋 Formulários: Eletroneuromiografia, AIH, Bariátrica I/II/III, PTS e Formulários em PDF (telas próprias) · 💾 Cópia de segurança · 📥 Atualizar tabela SIGTAP (.zip) — só o administrador (e o computador)
  *   Só no programa de computador: 🔑 Trocar a senha · 🗂️ Pasta dos dados · modo híbrido (dentro de 🔌 Acesso à IA)
  */
 import * as dados from '../dados.js';
@@ -42,6 +42,7 @@ const ESTILO = `
 .ferr-item b { display: block; color: var(--primaria); margin-bottom: 3px; }
 .ferr-item span.desc { font-size: 12.5px; color: var(--rotulo); }
 .ferr-aberta { max-width: 760px; }
+.ferr-grupo { font-size: 15px; color: var(--primaria); margin: 18px 0 8px; }
 .ferr-voltar { display: inline-block; margin-bottom: 10px; font-size: 13px; font-weight: 600; text-decoration: none; }
 `;
 
@@ -56,10 +57,13 @@ export async function montar(area) {
       h('div', { class: 'titulo-tela' }, h('div', null,
         h('h1', null, '🔧 Ferramentas'),
         h('p', { class: 'mudo' }, 'Escolha a ferramenta.'))),
-      h('div', { class: 'ferr-lista' }, ...lista.map((f) =>
-        h('a', { class: 'ferr-item', href: enderecoFerramenta(f) },
-          h('span', { class: 'ico' }, f.icone),
-          h('span', null, h('b', null, f.rotulo), h('span', { class: 'desc' }, f.desc))))));
+      ...[lista.filter((f) => !f.grupo), lista.filter((f) => f.grupo === 'Formulários')].filter((l) => l.length).map((l) =>
+        h('div', null,
+          l[0].grupo ? h('h2', { class: 'ferr-grupo' }, '📋 ' + l[0].grupo) : null,
+          h('div', { class: 'ferr-lista' }, ...l.map((f) =>
+            h('a', { class: 'ferr-item', href: enderecoFerramenta(f) },
+              h('span', { class: 'ico' }, f.icone),
+              h('span', null, h('b', null, f.rotulo), h('span', { class: 'desc' }, f.desc))))))));
     return;
   }
 

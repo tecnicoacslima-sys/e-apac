@@ -246,7 +246,7 @@ async function abaUsuarios(area) {
         h('div', { class: 'campo' }, h('label', null, 'Unidade'), un),
         h('div', { class: 'campo' }, h('label', null, 'Papel'), papel),
         h('p', { class: 'mudo pequeno' }, 'A pessoa recebe um e-mail com um link para criar a senha. ' +
-          'Profissional vê só SIGTAP, Regulação, Formulários pré-preenchidos e Eletroneuromiografia.'),
+          'Profissional vê só SIGTAP, Regulação e o bloco Formulários (para digitar e em PDF).'),
         status),
       botoes: [{ texto: 'Cancelar' }, { texto: 'Enviar convite', classe: 'principal', acao: async (fechar) => {
         const btn = janela.el.querySelector('.modal-rodape .principal');

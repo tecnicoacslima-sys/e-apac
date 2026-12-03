@@ -1,6 +1,6 @@
 {
- "versao": "20261203T0330",
- "gerado": "2026-12-03T07:30:00.000Z",
+ "versao": "20261203T0430",
+ "gerado": "2026-12-03T08:30:00.000Z",
  "arquivos": [
   "config.js",
   "css/app.css",
@@ -46,6 +46,7 @@
   "js/telas/enmg.js",
   "js/telas/exemplos.js",
   "js/telas/ferramentas.js",
+  "js/telas/formularios-pdf.js",
   "js/telas/formularios.js",
   "js/telas/importar.js",
   "js/telas/juntar-pdf.js",

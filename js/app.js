@@ -23,7 +23,8 @@ const TELAS = {
   declaracao:  { rotulo: 'Declaração de ciência', carregar: () => import('./telas/declaracao.js'), escondido: true },
   ecg:         { rotulo: 'Juntar ECG',  carregar: () => import('./telas/ecg.js'), escondido: true },
   documentos:  { rotulo: 'Documentos em PDF', carregar: () => import('./telas/documentos.js'), escondido: true },
-  formularios: { rotulo: 'Formulários pré-preenchidos', carregar: () => import('./telas/formularios.js'), escondido: true, profissional: true },
+  formularios: { rotulo: 'Formulários em PDF', carregar: () => import('./telas/formularios-pdf.js'), escondido: true, profissional: true },
+  formulario:  { rotulo: 'Formulário', carregar: () => import('./telas/formularios.js'), escondido: true, profissional: true },
   enmg:        { rotulo: 'Eletroneuromiografia', carregar: () => import('./telas/enmg.js'), escondido: true, profissional: true },
   admin:       { rotulo: 'Admin',       carregar: () => import('./telas/admin.js'), soAdmin: true }
 };
@@ -41,13 +42,19 @@ export const SUB_FERRAMENTAS = [
   { chave: 'declaracao', icone: '📝', rotulo: 'Declaração de ciência',  desc: 'Nome ou nome da mãe diferente entre certidão, CPF e CELK.', tela: 'declaracao' },
   { chave: 'ecg',      icone: '💓', rotulo: 'Juntar ECG',               desc: 'Eletro digitalizado em 2 partes → 1 folha A4.', tela: 'ecg' },
   { chave: 'documentos', icone: '🪪', rotulo: 'Documentos em PDF',     desc: 'Foto do RG, CNH ou comprovante de endereço → folha A4.', tela: 'documentos' },
-  { chave: 'formularios', icone: '🗂️', rotulo: 'Formulários pré-preenchidos', desc: 'Bariátrica, eletroneuromiografia, PTS e AIH com os dados do paciente.', tela: 'formularios', profissional: true },
-  { chave: 'enmg',     icone: '⚡', rotulo: 'Eletroneuromiografia',     desc: 'Formulário do Estado em HTML: preenche na folha, lê o espelho CELK e marca o verso.', tela: 'enmg', profissional: true },
   { chave: 'unidade',  icone: '✏️', rotulo: 'Dados da unidade',         desc: 'Nome, município, e-mail da secretaria e brasão.' },
   { chave: 'cartoes',  icone: '💳', rotulo: 'Conferir Cartões SUS',     desc: 'Confere o CNS e o CPF de profissionais e pacientes.' },
   { chave: 'teste-ia', icone: '🔌', rotulo: 'Acesso à IA',              desc: 'Confere se a IA está respondendo.' },
   { chave: 'sigtap',   icone: '📦', rotulo: 'Atualizar tabela SIGTAP',  desc: 'Monta a tabela oficial pelo .zip do DATASUS.', soAdmin: true },
   { chave: 'importar', icone: '📥', rotulo: 'Importar planilha antiga', desc: 'Traz os dados da planilha GERADORA (.xlsx).' },
+  // ----- bloco "Formulários" (coluna própria no menu) -----
+  { chave: 'enmg',     icone: '⚡', rotulo: 'Eletroneuromiografia',     desc: 'Formulário do Estado: preenche na folha, lê o espelho CELK e marca o verso.', tela: 'enmg', profissional: true, grupo: 'Formulários' },
+  { chave: 'f-aih',    icone: '🏥', rotulo: 'Laudo de AIH (internação)', desc: 'Todos os campos do laudo, com a identificação do paciente.', tela: 'formulario/aih', profissional: true, grupo: 'Formulários' },
+  { chave: 'f-bariatrica1', icone: '⚖️', rotulo: 'Bariátrica — Anexo I (médico)', desc: 'Avaliação inicial, critérios de inclusão e exclusão.', tela: 'formulario/bariatrica1', profissional: true, grupo: 'Formulários' },
+  { chave: 'f-bariatrica2', icone: '🥗', rotulo: 'Bariátrica — Anexo II (nutricionista)', desc: 'Hábitos, exame físico, história clínica e do peso.', tela: 'formulario/bariatrica2', profissional: true, grupo: 'Formulários' },
+  { chave: 'f-bariatrica3', icone: '🧠', rotulo: 'Bariátrica — Anexo III (psicólogo)', desc: 'Hipóteses diagnósticas, tratamentos e conduta.', tela: 'formulario/bariatrica3', profissional: true, grupo: 'Formulários' },
+  { chave: 'f-pts',    icone: '🧩', rotulo: 'Projeto Terapêutico Singular', desc: 'Identificação e os 8 itens do PTS.', tela: 'formulario/pts', profissional: true, grupo: 'Formulários' },
+  { chave: 'formularios', icone: '🖨️', rotulo: 'Formulários em PDF', desc: 'Os modelos oficiais em branco, para imprimir e preencher à caneta.', tela: 'formularios', profissional: true, grupo: 'Formulários' },
   // só no programa de computador
   { chave: 'senha',    icone: '🔑', rotulo: 'Trocar a senha',           desc: 'Troca a senha da unidade neste computador.', soComputador: true },
   { chave: 'pasta',    icone: '🗂️', rotulo: 'Pasta dos dados',          desc: 'Onde ficam o banco, os PDFs e as cópias.', soComputador: true }
@@ -168,10 +175,20 @@ function grupoFerramentas(t) {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fechar(); });
   grupo.append(
     h('a', { href: '#/ferramentas', 'data-tela': 'ferramentas', 'aria-haspopup': 'true', onclick: cliqueNoTitulo }, t.rotulo, h('span', { class: 'seta' }, ' ▾')),
-    h('div', { class: 'submenu', role: 'menu' },
-      ...ferramentasVisiveis().map((f) => h('a', { href: enderecoFerramenta(f), role: 'menuitem', onclick: fechar },
-        h('span', { class: 'ico' }, f.icone), f.rotulo))));
+    h('div', { class: 'submenu', role: 'menu' }, ...colunasDoSubmenu(fechar)));
   return grupo;
+}
+
+/** Itens do submenu: as ferramentas numa coluna e o bloco "Formulários" em outra. */
+function colunasDoSubmenu(fechar) {
+  const item = (f) => h('a', { href: enderecoFerramenta(f), role: 'menuitem', onclick: fechar }, h('span', { class: 'ico' }, f.icone), f.rotulo);
+  const lista = ferramentasVisiveis();
+  const soltas = lista.filter((f) => !f.grupo);
+  const forms = lista.filter((f) => f.grupo === 'Formulários');
+  const cols = [];
+  if (soltas.length) cols.push(h('div', { class: 'col' }, ...soltas.map(item)));
+  if (forms.length) cols.push(h('div', { class: 'col' }, h('div', { class: 'tit-grupo' }, 'Formulários'), ...forms.map(item)));
+  return cols;
 }
 
 /** Endereço de uma ferramenta: a tela própria, se tiver, ou a página dentro de Ferramentas. */

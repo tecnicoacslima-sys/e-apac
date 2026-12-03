@@ -62,7 +62,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: #fff; border: 1px solid var(--borda-card); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .16);
   padding: 6px;
 }
-.menu-grupo.aberto .submenu { display: block; }
+.menu-grupo.aberto .submenu { display: flex; gap: 6px; align-items: flex-start; }
+.menu .submenu { max-height: calc(100vh - 70px); overflow-y: auto; }
+.menu .submenu .col { display: flex; flex-direction: column; min-width: 230px; }
+.menu .submenu .col + .col { border-left: 1px solid var(--borda-card); padding-left: 6px; }
+.menu .submenu .tit-grupo { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--rotulo); padding: 6px 10px 4px; }
 .menu .submenu a { display: flex; align-items: center; gap: 8px; color: var(--texto); font-weight: 600; padding: 8px 10px; border-radius: 6px; white-space: nowrap; }
 .menu .submenu a:hover, .menu .submenu a:focus { background: var(--busca-fundo, #EEF5F1); color: var(--primaria); outline: none; }
 .menu .submenu .ico { width: 20px; text-align: center; }

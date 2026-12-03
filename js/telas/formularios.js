@@ -1,5 +1,5 @@
 /**
- * 🗂️ FORMULÁRIOS PRÉ-PREENCHIDOS (Ferramentas ▸ Formulários pré-preenchidos)
+ * 🗂️ FORMULÁRIOS PARA DIGITAR (Ferramentas ▸ bloco Formulários: AIH, Bariátrica I/II/III, PTS)
  *
  * Escolhe o paciente (do cadastro, do espelho do CELK em PDF ou digitado) e
  * marca os formulários da Secretaria: bariátrica (Anexos I, II e III), laudo
@@ -7,7 +7,8 @@
  * com a identificação já preenchida e TODOS os campos digitáveis; imprime
  * ou salva em PDF pelo navegador. A eletroneuromiografia tem tela própria.
  *
- * #/formularios/<chave> já abre com aquele formulário marcado.
+ * #/formulario/<chave> abre só aquele formulário (é o que o menu usa); #/formulario mostra a lista.
+ * Os modelos em branco para imprimir ficam em telas/formularios-pdf.js (#/formularios).
  * Nada é gravado no banco e não gasta IA.
  */
 import * as dados from '../dados.js';
@@ -40,7 +41,8 @@ const ESTILO = `
 .form-imc { font-size: 13px; margin: -4px 0 8px; color: var(--rotulo); }
 .form-aviso { font-size: 11.5px; color: var(--erro); margin: -6px 0 8px; }
 .form-botoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-.form-botoes .principal { flex: 1; }
+.form-botoes .principal { flex: 1 1 100%; }
+.form-botoes .btn:not(.principal) { flex: 1; }
 .form-lista a.form-link-enmg { display: block; padding: 7px 4px 7px 26px; font-size: 14px; text-decoration: none; }
 .form-lista a.form-link-enmg small { display: block; color: var(--rotulo); font-size: 12px; }
 .form-tit-folhas { font-size: 16px; color: var(--primaria); margin: 18px 0 8px; }
@@ -51,8 +53,12 @@ const ESTILO = `
 export async function montar(area) {
   if (!document.getElementById('estilo-formularios')) document.head.appendChild(h('style', { id: 'estilo-formularios' }, ESTILO + ESTILO_FOLHAS));
   const u = dados.sessao.unidade || {};
-  const m = location.hash.match(/^#\/formularios\/([a-z0-9]+)/);
+  // #/formulario/aih → só aquele formulário (item do menu Ferramentas ▸ Formulários)
+  const m = location.hash.match(/^#\/formulario\/([a-z0-9]+)/);
   const marcadoDoEndereco = m ? m[1] : '';
+  const unico = FORMS_HTML.find((fo) => fo.chave === marcadoDoEndereco) || null;
+  // peso e altura: só os anexos I e II da bariátrica usam
+  const usaPeso = !unico || ['bariatrica1', 'bariatrica2'].includes(unico.chave);
 
   const entrada = (props) => h('input', Object.assign({ type: 'text', autocomplete: 'off' }, props));
   const bloco = (rotulo, el) => h('div', { class: 'campo' }, h('label', null, rotulo), el);
@@ -341,16 +347,17 @@ export async function montar(area) {
         statusCep,
         h('div', { class: 'form-linha c2' }, bloco('Rua', f.logradouro), bloco('Bairro', f.bairro)),
         h('div', { class: 'form-linha c2' }, bloco('Município', f.municipio), bloco('UF', f.uf)),
-        h('div', { class: 'form-linha c2' }, bloco('Peso (kg)', f.peso), bloco('Altura (m)', f.altura)),
-        imcTxt)),
+        usaPeso ? h('div', { class: 'form-linha c2' }, bloco('Peso (kg)', f.peso), bloco('Altura (m)', f.altura)) : null,
+        usaPeso ? imcTxt : null)),
       h('div', null,
         h('section', { class: 'card' }, h('h2', null, '2. Estabelecimento'), h('div', { class: 'card-conteudo' },
           bloco('Estabelecimento solicitante', f.estab), blocoEstabManual)),
-        h('section', { class: 'card' }, h('h2', null, '3. Formulários'), h('div', { class: 'card-conteudo' },
-          h('div', { class: 'botoes', style: { marginBottom: '6px' } },
+        h('section', { class: 'card' }, h('h2', null, unico ? '3. Imprimir' : '3. Formulários'), h('div', { class: 'card-conteudo' },
+          unico ? h('p', { class: 'pequeno mudo', style: { marginTop: 0 } }, unico.desc + ' Os dados do paciente vão sozinhos para a folha; o resto você digita direto nela.') : null,
+          unico ? null : h('div', { class: 'botoes', style: { marginBottom: '6px' } },
             h('button', { type: 'button', class: 'btn pequeno', onclick: () => marcarGrupo('bariatrica', true) }, 'Marcar os 3 da bariátrica'),
             h('button', { type: 'button', class: 'btn pequeno', onclick: () => marcarGrupo('', false) }, 'Desmarcar todos')),
-          lista,
+          unico ? null : lista,
           h('div', { class: 'form-botoes' }, botaoImprimir, botaoFolhas, limpar),
           h('p', { class: 'pequeno mudo', style: { marginBottom: 0 } },
             '🔒 Feito no seu computador: os dados não são gravados e não gastam IA. Para salvar em PDF, escolha "Salvar como PDF" na janela de impressão.')))));
@@ -359,10 +366,10 @@ export async function montar(area) {
 
   area.append(
     h('div', { class: 'titulo-tela' }, h('div', null,
-      h('h1', null, '🗂️ Formulários pré-preenchidos'),
-      h('p', null, 'Os formulários da Secretaria de Saúde de Nova Mutum, completos. A identificação vem do cadastro ou do espelho do CELK; o resto você digita direto na folha, lá embaixo.'))),
+      h('h1', null, unico ? unico.rotulo : '🗂️ Formulários para preencher'),
+      h('p', null, 'A identificação vem do cadastro ou do espelho do CELK; o resto você digita direto na folha, lá embaixo. Para imprimir em branco e preencher à caneta, use Ferramentas ▸ Formulários em PDF.'))),
     painel,
-    h('h2', { class: 'form-tit-folhas' }, '4. Folhas — clique nos campos azuis para digitar'),
+    h('h2', { class: 'form-tit-folhas' }, (unico ? '4. Folha' + (unico.chave.startsWith('bariatrica') ? 's' : '') : '4. Folhas') + ' — clique nos campos azuis para digitar'),
     mesa);
   mostrarFolhas();
   campoBusca.focus();
