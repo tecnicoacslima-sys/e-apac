@@ -104,6 +104,20 @@ export function interpretarTextoEspelho(bodyText) {
   };
 }
 
+/**
+ * Endereço do espelho CELK: rua (Tp. Logradouro + Logradouro), bairro, cidade e UF,
+ * lidos do próprio texto (o CEP geral da cidade não traz a rua).
+ */
+export function enderecoDoEspelho(texto) {
+  const linha = (re) => { const m = texto.match(re); return m ? m[1].trim() : ''; };
+  const tipo = linha(/Tp\.?\s*Logradouro:[ \t]*([^\n\r]*)/i);
+  let rua = linha(/^[ \t]*Logradouro:[ \t]*([^\n\r]*)/im).split(/\s+N[.°º]:?\s*\d/)[0].split(/Complemento:|Bairro:/i)[0].trim();
+  if (rua && tipo && !new RegExp('^' + tipo + '\\b', 'i').test(rua)) rua = tipo + ' ' + rua;
+  const bairro = linha(/Bairro:[ \t]*([^\n\r]*)/i).split(/Cidade:|CEP:|N[.°º]:?\s*\d/i)[0].trim();
+  const cid = texto.match(/Cidade:\s*(?:\(\s*\d+\s*\))?\s*([^\n\r]*?)\s+UF:\s*([A-Z]{2})/i);
+  return { rua, bairro, municipio: cid ? cid[1].trim() : '', uf: cid ? cid[2] : '' };
+}
+
 export function nomeValido(nome) {
   return !!nome && nome.indexOf('CÓDIGO') === -1;
 }

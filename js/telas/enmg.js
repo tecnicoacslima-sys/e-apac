@@ -21,7 +21,7 @@ import { esc, isoParaBR, mascararData, hojeBR } from '../lib/texto.js';
 import { soDigitos, motivoCNSInvalido, validarCPF } from '../lib/validacao.js';
 import { buscarCep } from '../lib/endereco.js';
 import { extrairTextoPdf } from '../lib/pdf-texto.js';
-import { interpretarTextoEspelho, camposFaltantes } from '../lib/espelho-celk.js';
+import { interpretarTextoEspelho, camposFaltantes, enderecoDoEspelho } from '../lib/espelho-celk.js';
 import { fmtCpf, fmtCns, fmtCep, fmtTelefone, idadeEmAnos } from '../lib/formularios-sms.js';
 
 const IMG = (n) => new URL('../../img/enmg/' + n, import.meta.url).href;
@@ -555,15 +555,6 @@ export async function montar(area) {
   campoBusca.addEventListener('input', () => buscar(campoBusca.value));
 
   // espelho do CELK (PDF) — rua, bairro e cidade vêm direto do texto do espelho
-  function enderecoDoEspelho(texto) {
-    const linha = (re) => { const m = texto.match(re); return m ? m[1].trim() : ''; };
-    const tipo = linha(/Tp\.?\s*Logradouro:[ \t]*([^\n\r]*)/i);
-    let rua = linha(/^[ \t]*Logradouro:[ \t]*([^\n\r]*)/im).split(/\s+N[.°º]:?\s*\d/)[0].split(/Complemento:|Bairro:/i)[0].trim();
-    if (rua && tipo && !new RegExp('^' + tipo + '\\b', 'i').test(rua)) rua = tipo + ' ' + rua;
-    const bairro = linha(/Bairro:[ \t]*([^\n\r]*)/i).split(/Cidade:|CEP:|N[.°º]:?\s*\d/i)[0].trim();
-    const cid = texto.match(/Cidade:\s*(?:\(\s*\d+\s*\))?\s*([^\n\r]*?)\s+UF:\s*([A-Z]{2})/i);
-    return { rua, bairro, municipio: cid ? cid[1].trim() : '', uf: cid ? cid[2] : '' };
-  }
   const arquivoEspelho = h('input', { type: 'file', accept: 'application/pdf,.pdf', style: { display: 'none' } });
   const bEspelho = h('button', { type: 'button', class: 'btn', title: 'Para quem ainda não está no cadastro do site', onclick: () => arquivoEspelho.click() }, '📄 Ler espelho CELK');
   async function lerEspelho(arq) {

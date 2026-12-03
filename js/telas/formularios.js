@@ -1,7 +1,7 @@
 /**
  * 🗂️ FORMULÁRIOS PRÉ-PREENCHIDOS (Ferramentas ▸ Formulários pré-preenchidos)
  *
- * Escolhe o paciente (do cadastro ou digitado), marca os formulários da
+ * Escolhe o paciente (do cadastro, do espelho do CELK em PDF ou digitado), marca os formulários da
  * Secretaria e baixa um PDF só, com a identificação já escrita por cima do
  * modelo oficial: bariátrica (Anexos I, II e III), eletroneuromiografia,
  * PTS e laudo de AIH. A parte clínica fica em branco para o profissional.
@@ -14,6 +14,8 @@ import { h, toast, alerta, comCarregando, atrasar, baixarPdf, abrirPdf } from '.
 import { esc, isoParaBR, mascararData } from '../lib/texto.js';
 import { soDigitos, motivoCNSInvalido, validarCPF } from '../lib/validacao.js';
 import { buscarCep } from '../lib/endereco.js';
+import { extrairTextoPdf } from '../lib/pdf-texto.js';
+import { interpretarTextoEspelho, camposFaltantes, enderecoDoEspelho } from '../lib/espelho-celk.js';
 import { FORMULARIOS, gerarFormularios, nomeArquivoFormularios, calcularImc, idadeEmAnos } from '../lib/formularios-sms.js';
 
 const PASTA_MODELOS = new URL('../../protocolos/sms/', import.meta.url);
@@ -24,6 +26,9 @@ const ESTILO = `
 .form-linha.c2 { grid-template-columns: 1fr 1fr; }
 .form-linha.c3 { grid-template-columns: 1fr 1fr 1fr; }
 .form-linha.c4 { grid-template-columns: 2fr 1fr 1fr 1fr; }
+.form-busca-linha { display: flex; gap: 8px; align-items: flex-end; }
+.form-busca-linha .campo { flex: 1; }
+.form-busca-linha .btn { margin-bottom: 10px; white-space: nowrap; }
 .form-busca-res { display: flex; flex-direction: column; gap: 4px; margin: -4px 0 10px; }
 .form-busca-res button { text-align: left; border: 1px solid var(--borda-card); background: #fff; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
 .form-busca-res button:hover { border-color: var(--primaria); background: var(--busca-fundo); }
@@ -119,7 +124,7 @@ export async function montar(area) {
     statusCep.textContent = 'Buscando o CEP…';
     try {
       const r = await buscarCep(cep);
-      if (!r) { statusCep.textContent = 'CEP não encontrado: preencha o endereço à mão.'; return; }
+      if (!r) { statusCep.textContent = f.logradouro.value.trim() ? '' : 'CEP não encontrado: preencha o endereço à mão.'; return; }
       const por = (k, v) => { if (v && (sobrescrever || !f[k].value.trim())) f[k].value = v; };
       por('logradouro', r.logradouro); por('bairro', r.bairro); por('municipio', r.municipio); por('uf', r.uf); por('ibge', r.cod_ibge);
       statusCep.textContent = '';
@@ -193,6 +198,55 @@ export async function montar(area) {
     if (f.cep.value.length === 8) preencherCep(true);
   }
 
+  // ---------- espelho do CELK (para quem ainda não está no cadastro) ----------
+  const arquivoEspelho = h('input', { type: 'file', accept: 'application/pdf,.pdf', style: { display: 'none' } });
+  const bEspelho = h('button', { type: 'button', class: 'btn', title: 'Para quem ainda não está no cadastro do site', onclick: () => arquivoEspelho.click() }, '📄 Ler espelho CELK');
+  async function lerEspelho(arq) {
+    if (!arq) return;
+    const original = bEspelho.textContent;
+    bEspelho.disabled = true; bEspelho.textContent = 'Lendo…';
+    try {
+      const t = await extrairTextoPdf(await arq.arrayBuffer());
+      if (!t.temTexto) { alerta('Espelho sem texto', 'Esse PDF parece ser uma imagem (foto ou digitalização). Baixe o espelho direto do CELK, ou digite os dados.'); return; }
+      const d = interpretarTextoEspelho(t.texto);
+      if (!d.nome) { alerta('Não reconheci o espelho', 'Não achei o nome do paciente nesse PDF. Confira se é o espelho do cadastro do CELK.'); return; }
+      const end = enderecoDoEspelho(t.texto);
+      f.nome.value = String(d.nome || '').toUpperCase();
+      f.nascimento.value = d.nascimento || '';
+      const sx = String(d.sexo || '').toUpperCase();
+      f.sexo.value = sx.startsWith('F') ? 'F' : sx.startsWith('M') ? 'M' : '';
+      f.cns.value = soDigitos(d.cns); f.cpf.value = soDigitos(d.cpf);
+      f.mae.value = String(d.mae || '').toUpperCase();
+      f.telefone.value = soDigitos(d.telefone);
+      f.prontuario.value = d.prontuario || '';
+      f.numero.value = d.numCasa || ''; f.complemento.value = String(d.complemento || '').toUpperCase();
+      const pai = t.texto.match(/Nome do Pai:[ \t]*([^\n\r]*)/i);
+      f.rg.value = ''; f.ibge.value = '';
+      f.pai.value = pai ? pai[1].split(/Telefone:|Nome da M/i)[0].trim().toUpperCase() : '';
+      f.logradouro.value = String(end.rua || '').toUpperCase();
+      f.bairro.value = String(end.bairro || '').toUpperCase();
+      if (end.municipio) f.municipio.value = end.municipio.toUpperCase();
+      if (end.uf) f.uf.value = end.uf.toUpperCase();
+      f.cep.value = soDigitos(d.cep);
+      mostrarIdade(); conferirDocs();
+      // o CEP só completa o que o espelho não trouxe (e o código IBGE)
+      if (f.cep.value.length === 8) preencherCep(false);
+      const falta = camposFaltantes(d);
+      if (falta.length) toast('Confira: ' + falta.join(', '), '⚠️ Espelho incompleto', 'aviso', 8);
+      else toast(d.nome, '✅ Dados do espelho CELK', 'ok', 4);
+    } catch (e) {
+      alerta('Não consegui ler o espelho', esc(e.message));
+    } finally {
+      bEspelho.disabled = false; bEspelho.textContent = original; arquivoEspelho.value = '';
+    }
+  }
+  arquivoEspelho.addEventListener('change', () => lerEspelho(arquivoEspelho.files[0]));
+  // também aceita o PDF arrastado para cima do botão ou do campo de busca
+  [bEspelho, campoBusca].forEach((alvo) => {
+    alvo.addEventListener('dragover', (ev) => { if ([...(ev.dataTransfer.items || [])].some((i) => i.kind === 'file')) ev.preventDefault(); });
+    alvo.addEventListener('drop', (ev) => { const a = ev.dataTransfer.files[0]; if (a && /pdf$/i.test(a.type || a.name)) { ev.preventDefault(); lerEspelho(a); } });
+  });
+
   // ---------- formulários ----------
   const marcas = {};
   const lista = h('div', { class: 'form-lista' }, ...FORMULARIOS.map((fo) => {
@@ -245,7 +299,7 @@ export async function montar(area) {
       h('p', null, 'Os formulários da Secretaria de Saúde de Nova Mutum com a identificação do paciente já preenchida. A parte clínica fica em branco para o profissional.'))),
     h('div', { class: 'form-grade' },
       h('section', { class: 'card' }, h('h2', null, '1. Paciente'), h('div', { class: 'card-conteudo' },
-        bloco('Buscar no cadastro', campoBusca), resultados,
+        h('div', { class: 'form-busca-linha' }, bloco('Buscar no cadastro', campoBusca), bEspelho, arquivoEspelho), resultados,
         bloco('Nome completo', f.nome),
         h('div', { class: 'form-linha c3' },
           h('div', { class: 'campo' }, h('label', null, 'Nascimento', idadeTxt), f.nascimento),
