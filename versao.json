@@ -1,6 +1,6 @@
 {
- "versao": "20261203T0100",
- "gerado": "2026-12-03T05:00:00.000Z",
+ "versao": "20261203T0330",
+ "gerado": "2026-12-03T07:30:00.000Z",
  "arquivos": [
   "config.js",
   "css/app.css",
@@ -17,6 +17,7 @@
   "js/lib/espelho-celk.js",
   "js/lib/fatura.js",
   "js/lib/formulario.js",
+  "js/lib/formularios-html.js",
   "js/lib/formularios-sms.js",
   "js/lib/importacao.js",
   "js/lib/juntar-pdf.js",

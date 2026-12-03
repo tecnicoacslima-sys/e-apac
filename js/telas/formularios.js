@@ -1,24 +1,24 @@
 /**
  * 🗂️ FORMULÁRIOS PRÉ-PREENCHIDOS (Ferramentas ▸ Formulários pré-preenchidos)
  *
- * Escolhe o paciente (do cadastro, do espelho do CELK em PDF ou digitado), marca os formulários da
- * Secretaria e baixa um PDF só, com a identificação já escrita por cima do
- * modelo oficial: bariátrica (Anexos I, II e III), eletroneuromiografia,
- * PTS e laudo de AIH. A parte clínica fica em branco para o profissional.
+ * Escolhe o paciente (do cadastro, do espelho do CELK em PDF ou digitado) e
+ * marca os formulários da Secretaria: bariátrica (Anexos I, II e III), laudo
+ * de AIH e PTS. Eles aparecem embaixo como folhas A4 em HTML (lib/formularios-html.js),
+ * com a identificação já preenchida e TODOS os campos digitáveis; imprime
+ * ou salva em PDF pelo navegador. A eletroneuromiografia tem tela própria.
  *
  * #/formularios/<chave> já abre com aquele formulário marcado.
  * Nada é gravado no banco e não gasta IA.
  */
 import * as dados from '../dados.js';
-import { h, toast, alerta, comCarregando, atrasar, baixarPdf, abrirPdf } from '../ui.js';
-import { esc, isoParaBR, mascararData } from '../lib/texto.js';
+import { h, toast, alerta, atrasar } from '../ui.js';
+import { esc, isoParaBR, mascararData, hojeBR } from '../lib/texto.js';
 import { soDigitos, motivoCNSInvalido, validarCPF } from '../lib/validacao.js';
 import { buscarCep } from '../lib/endereco.js';
 import { extrairTextoPdf } from '../lib/pdf-texto.js';
 import { interpretarTextoEspelho, camposFaltantes, enderecoDoEspelho } from '../lib/espelho-celk.js';
-import { FORMULARIOS, gerarFormularios, nomeArquivoFormularios, calcularImc, idadeEmAnos } from '../lib/formularios-sms.js';
-
-const PASTA_MODELOS = new URL('../../protocolos/sms/', import.meta.url);
+import { valoresDoFormulario, calcularImc, idadeEmAnos } from '../lib/formularios-sms.js';
+import { FORMS_HTML, ESTILO_FOLHAS, preencherFolhas, ligarMesa, imprimirFolhas, caberArea } from '../lib/formularios-html.js';
 
 const ESTILO = `
 .form-grade { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(280px, 380px); gap: 16px; align-items: start; }
@@ -41,20 +41,15 @@ const ESTILO = `
 .form-aviso { font-size: 11.5px; color: var(--erro); margin: -6px 0 8px; }
 .form-botoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .form-botoes .principal { flex: 1; }
+.form-lista a.form-link-enmg { display: block; padding: 7px 4px 7px 26px; font-size: 14px; text-decoration: none; }
+.form-lista a.form-link-enmg small { display: block; color: var(--rotulo); font-size: 12px; }
+.form-tit-folhas { font-size: 16px; color: var(--primaria); margin: 18px 0 8px; }
 @media (max-width: 900px) { .form-grade { grid-template-columns: 1fr; } .form-linha.c4, .form-linha.c3 { grid-template-columns: 1fr 1fr; } }
 `;
 
-const DESCRICOES = {
-  bariatrica1: 'Médico. Critérios de inclusão e exclusão. Preenche também estabelecimento, CNES e IMC.',
-  bariatrica2: 'Nutricionista. Preenche também peso, altura e IMC do exame físico.',
-  bariatrica3: 'Psicólogo. Pede o nome da mãe e do pai.',
-  enmg: 'Só a identificação; o verso vai em branco. Para digitar a parte clínica e pintar o mapa do corpo, use Ferramentas ▸ Eletroneuromiografia.',
-  pts: 'Só a parte 1 (identificação).',
-  aih: 'Estabelecimento solicitante, CNES e identificação do paciente. A justificativa é do médico.'
-};
 
 export async function montar(area) {
-  if (!document.getElementById('estilo-formularios')) document.head.appendChild(h('style', { id: 'estilo-formularios' }, ESTILO));
+  if (!document.getElementById('estilo-formularios')) document.head.appendChild(h('style', { id: 'estilo-formularios' }, ESTILO + ESTILO_FOLHAS));
   const u = dados.sessao.unidade || {};
   const m = location.hash.match(/^#\/formularios\/([a-z0-9]+)/);
   const marcadoDoEndereco = m ? m[1] : '';
@@ -128,6 +123,7 @@ export async function montar(area) {
       const por = (k, v) => { if (v && (sobrescrever || !f[k].value.trim())) f[k].value = v; };
       por('logradouro', r.logradouro); por('bairro', r.bairro); por('municipio', r.municipio); por('uf', r.uf); por('ibge', r.cod_ibge);
       statusCep.textContent = '';
+      aplicar();
     } catch (e) {
       statusCep.textContent = 'Não consegui buscar o CEP agora: preencha o endereço à mão.';
     }
@@ -152,9 +148,11 @@ export async function montar(area) {
     f.estab.appendChild(h('option', { value: OUTRO }, 'Outro (digitar)…'));
     if (!estabelecimentos.length) { f.estab.value = OUTRO; f.estab_nome.value = (u.nome || '').toUpperCase(); }
     usarEstab();
+    setTimeout(() => aplicar(), 0);     // as folhas já existem: leva o estabelecimento para elas
   }).catch(() => {
     f.estab.appendChild(h('option', { value: OUTRO }, 'Digitar…'));
     f.estab.value = OUTRO; f.estab_nome.value = (u.nome || '').toUpperCase(); usarEstab();
+    setTimeout(() => aplicar(), 0);
   });
 
   // ---------- busca de paciente ----------
@@ -195,6 +193,7 @@ export async function montar(area) {
     f.cep.value = soDigitos(p.cep);
     mostrarIdade(); conferirDocs();
     toast(p.nome, '✅ Paciente carregado', 'ok', 3);
+    aplicar();
     if (f.cep.value.length === 8) preencherCep(true);
   }
 
@@ -234,6 +233,7 @@ export async function montar(area) {
       const falta = camposFaltantes(d);
       if (falta.length) toast('Confira: ' + falta.join(', '), '⚠️ Espelho incompleto', 'aviso', 8);
       else toast(d.nome, '✅ Dados do espelho CELK', 'ok', 4);
+      aplicar();
     } catch (e) {
       alerta('Não consegui ler o espelho', esc(e.message));
     } finally {
@@ -247,57 +247,86 @@ export async function montar(area) {
     alvo.addEventListener('drop', (ev) => { const a = ev.dataTransfer.files[0]; if (a && /pdf$/i.test(a.type || a.name)) { ev.preventDefault(); lerEspelho(a); } });
   });
 
-  // ---------- formulários ----------
+  // ---------- formulários (folhas em HTML) ----------
+  const mesa = h('div', { class: 'fh-mesa' });
+  ligarMesa(mesa);
+  const montados = {};          // chave → { titulo, folhas } (montado uma vez: o que foi digitado fica guardado)
   const marcas = {};
-  const lista = h('div', { class: 'form-lista' }, ...FORMULARIOS.map((fo) => {
-    marcas[fo.chave] = h('input', { type: 'checkbox', defaultChecked: fo.chave === marcadoDoEndereco });
-    return h('label', null, marcas[fo.chave], h('span', null, fo.rotulo, h('small', null, DESCRICOES[fo.chave] || '')));
-  }));
-  const marcarGrupo = (prefixo, valor) => FORMULARIOS.forEach((fo) => { if (fo.chave.startsWith(prefixo)) marcas[fo.chave].checked = valor; });
+  const lista = h('div', { class: 'form-lista' },
+    ...FORMS_HTML.map((fo) => {
+      marcas[fo.chave] = h('input', { type: 'checkbox', defaultChecked: fo.chave === marcadoDoEndereco });
+      marcas[fo.chave].addEventListener('change', mostrarFolhas);
+      return h('label', null, marcas[fo.chave], h('span', null, fo.rotulo, h('small', null, fo.desc)));
+    }),
+    h('a', { class: 'form-link-enmg', href: '#/enmg' }, '⚡ Eletroneuromiografia', h('small', null, 'Tem tela própria, com o mapa do corpo para marcar.')));
+  const marcarGrupo = (prefixo, valor) => { FORMS_HTML.forEach((fo) => { if (fo.chave.startsWith(prefixo)) marcas[fo.chave].checked = valor; }); mostrarFolhas(); };
 
-  const valores = () => ({
-    nome: f.nome.value, nascimento: f.nascimento.value, sexo: f.sexo.value, cns: f.cns.value, cpf: f.cpf.value, rg: f.rg.value,
-    prontuario: f.prontuario.value, mae: f.mae.value, pai: f.pai.value, telefone: f.telefone.value, cep: f.cep.value,
-    logradouro: f.logradouro.value, numero: f.numero.value, complemento: f.complemento.value, bairro: f.bairro.value,
-    municipio: f.municipio.value, uf: f.uf.value, ibge: f.ibge.value,
-    estab_nome: f.estab_nome.value, estab_cnes: f.estab_cnes.value, unidade: f.estab_nome.value || u.nome,
-    peso: f.peso.value, altura: f.altura.value
-  });
+  const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const valores = () => {
+    const base = {
+      nome: f.nome.value, nascimento: f.nascimento.value, sexo: f.sexo.value, cns: f.cns.value, cpf: f.cpf.value, rg: f.rg.value,
+      prontuario: f.prontuario.value, mae: f.mae.value, pai: f.pai.value, telefone: f.telefone.value, cep: f.cep.value,
+      logradouro: f.logradouro.value, numero: f.numero.value, complemento: f.complemento.value, bairro: f.bairro.value,
+      municipio: f.municipio.value, uf: f.uf.value, ibge: f.ibge.value,
+      estab_nome: f.estab_nome.value, estab_cnes: f.estab_cnes.value, unidade: f.estab_nome.value || u.nome,
+      peso: f.peso.value, altura: f.altura.value
+    };
+    const v = valoresDoFormulario(base);
+    const hoje = new Date();
+    v.hoje = hojeBR(hoje);
+    v.hoje_dia = String(hoje.getDate()).padStart(2, '0');
+    v.hoje_mes = MESES[hoje.getMonth()];
+    v.hoje_ano = String(hoje.getFullYear());
+    v.peso_num = String(f.peso.value || '').trim().replace('.', ',');
+    v.altura_num = String(f.altura.value || '').trim().replace('.', ',');
+    return v;
+  };
+  // os dados do painel vão para todas as folhas (depois dá para corrigir direto na folha)
+  const aplicar = () => preencherFolhas(mesa, valores());
 
-  async function gerar(botao, acao) {
-    const escolhidos = FORMULARIOS.filter((fo) => marcas[fo.chave].checked).map((fo) => fo.chave);
+  function mostrarFolhas() {
+    mesa.innerHTML = '';
+    const escolhidos = FORMS_HTML.filter((fo) => marcas[fo.chave].checked);
+    if (!escolhidos.length) {
+      mesa.appendChild(h('div', { class: 'vazio' }, 'Marque um formulário em "3. Formulários" para ele aparecer aqui, pronto para preencher.'));
+      return;
+    }
+    escolhidos.forEach((fo) => {
+      if (!montados[fo.chave]) {
+        const folhas = fo.montar();
+        montados[fo.chave] = { folhas };
+        const temp = h('div', null, ...folhas);
+        preencherFolhas(temp, valores());
+      }
+      mesa.appendChild(h('div', { class: 'fh-nome-form' }, fo.rotulo));
+      montados[fo.chave].folhas.forEach((fl) => mesa.appendChild(fl));
+    });
+    mesa.querySelectorAll('textarea').forEach(caberArea);
+  }
+
+  function imprimir() {
+    const escolhidos = FORMS_HTML.filter((fo) => marcas[fo.chave].checked);
     if (!escolhidos.length) { toast('Marque pelo menos um formulário.', 'Atenção', 'aviso'); return; }
     if (!f.nome.value.trim()) { toast('Escolha o paciente ou digite o nome.', 'Atenção', 'aviso'); return; }
-    if (f.nascimento.value && !/^\d{2}\/\d{2}\/\d{4}$/.test(f.nascimento.value)) { toast('Data de nascimento no formato dd/mm/aaaa.', 'Atenção', 'aviso'); return; }
-    await comCarregando(botao, 'Gerando…', async () => {
-      try {
-        const bytes = await gerarFormularios(escolhidos, valores(), async (arquivo) => {
-          const r = await fetch(new URL(arquivo, PASTA_MODELOS).href);
-          if (!r.ok) throw new Error('Não encontrei o modelo ' + arquivo + ' (' + r.status + ').');
-          return r.arrayBuffer();
-        });
-        if (acao === 'abrir') abrirPdf(bytes);
-        else baixarPdf(bytes, nomeArquivoFormularios(escolhidos, f.nome.value));
-      } catch (e) {
-        alerta('Não consegui gerar', esc(e.message));
-      }
-    });
+    const cheio = mesa.querySelector('textarea.cheio');
+    if (cheio) { cheio.scrollIntoView({ block: 'center' }); alerta('Texto passou do espaço', 'Algum texto não coube na caixa (marcada com uma faixa vermelha). Resuma para não sair cortado.'); return; }
+    const n = String(f.nome.value).toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9 ]/g, '').trim().replace(/\s+/g, '_') || 'PACIENTE';
+    const prefixo = escolhidos.length === 1 ? escolhidos[0].curto : 'FORMULARIOS';
+    imprimirFolhas([...mesa.querySelectorAll('.fh-folha')], prefixo + '_' + n + '_' + hojeBR().replace(/\//g, '-'));
   }
-  const botaoBaixar = h('button', { type: 'button', class: 'btn principal' }, '⬇️ Baixar PDF');
-  botaoBaixar.addEventListener('click', () => gerar(botaoBaixar, 'baixar'));
-  const botaoAbrir = h('button', { type: 'button', class: 'btn' }, '🖨️ Abrir para imprimir');
-  botaoAbrir.addEventListener('click', () => gerar(botaoAbrir, 'abrir'));
+  const botaoImprimir = h('button', { type: 'button', class: 'btn principal', onclick: imprimir }, '🖨️ Imprimir / salvar PDF');
+  const botaoFolhas = h('button', { type: 'button', class: 'btn', onclick: () => mesa.scrollIntoView({ behavior: 'smooth' }) }, '⬇️ Ir para as folhas');
 
   const limpar = h('button', { type: 'button', class: 'btn', onclick: () => {
+    if (!confirm('Apagar os dados do paciente e tudo o que foi digitado nas folhas?')) return;
     Object.entries(f).forEach(([k, el]) => { if (el.tagName === 'INPUT' && !['municipio', 'uf', 'estab_nome', 'estab_cnes'].includes(k)) el.value = ''; });
-    f.sexo.value = ''; mostrarIdade(); mostrarImc(); conferirDocs(); campoBusca.focus();
+    f.sexo.value = ''; mostrarIdade(); mostrarImc(); conferirDocs();
+    Object.keys(montados).forEach((c) => delete montados[c]);
+    mostrarFolhas(); campoBusca.focus();
   } }, '✨ Limpar');
 
-  area.append(
-    h('div', { class: 'titulo-tela' }, h('div', null,
-      h('h1', null, '🗂️ Formulários pré-preenchidos'),
-      h('p', null, 'Os formulários da Secretaria de Saúde de Nova Mutum com a identificação do paciente já preenchida. A parte clínica fica em branco para o profissional.'))),
-    h('div', { class: 'form-grade' },
+  // qualquer mudança no painel do paciente/estabelecimento vai para as folhas
+  const painel = h('div', { class: 'form-grade' },
       h('section', { class: 'card' }, h('h2', null, '1. Paciente'), h('div', { class: 'card-conteudo' },
         h('div', { class: 'form-busca-linha' }, bloco('Buscar no cadastro', campoBusca), bEspelho, arquivoEspelho), resultados,
         bloco('Nome completo', f.nome),
@@ -322,8 +351,19 @@ export async function montar(area) {
             h('button', { type: 'button', class: 'btn pequeno', onclick: () => marcarGrupo('bariatrica', true) }, 'Marcar os 3 da bariátrica'),
             h('button', { type: 'button', class: 'btn pequeno', onclick: () => marcarGrupo('', false) }, 'Desmarcar todos')),
           lista,
-          h('div', { class: 'form-botoes' }, botaoBaixar, botaoAbrir, limpar),
+          h('div', { class: 'form-botoes' }, botaoImprimir, botaoFolhas, limpar),
           h('p', { class: 'pequeno mudo', style: { marginBottom: 0 } },
-            '🔒 Feito no seu computador: os dados não são gravados e não gastam IA. Confira o PDF antes de imprimir.'))))));
+            '🔒 Feito no seu computador: os dados não são gravados e não gastam IA. Para salvar em PDF, escolha "Salvar como PDF" na janela de impressão.')))));
+  painel.addEventListener('change', aplicar);
+  painel.addEventListener('input', atrasar(aplicar, 400));
+
+  area.append(
+    h('div', { class: 'titulo-tela' }, h('div', null,
+      h('h1', null, '🗂️ Formulários pré-preenchidos'),
+      h('p', null, 'Os formulários da Secretaria de Saúde de Nova Mutum, completos. A identificação vem do cadastro ou do espelho do CELK; o resto você digita direto na folha, lá embaixo.'))),
+    painel,
+    h('h2', { class: 'form-tit-folhas' }, '4. Folhas — clique nos campos azuis para digitar'),
+    mesa);
+  mostrarFolhas();
   campoBusca.focus();
 }
