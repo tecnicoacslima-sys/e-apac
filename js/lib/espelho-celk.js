@@ -114,8 +114,31 @@ export function enderecoDoEspelho(texto) {
   let rua = linha(/^[ \t]*Logradouro:[ \t]*([^\n\r]*)/im).split(/\s+N[.°º]:?\s*\d/)[0].split(/Complemento:|Bairro:/i)[0].trim();
   if (rua && tipo && !new RegExp('^' + tipo + '\\b', 'i').test(rua)) rua = tipo + ' ' + rua;
   const bairro = linha(/Bairro:[ \t]*([^\n\r]*)/i).split(/Cidade:|CEP:|N[.°º]:?\s*\d/i)[0].trim();
-  const cid = texto.match(/Cidade:\s*(?:\(\s*\d+\s*\))?\s*([^\n\r]*?)\s+UF:\s*([A-Z]{2})/i);
-  return { rua, bairro, municipio: cid ? cid[1].trim() : '', uf: cid ? cid[2] : '' };
+  const cid = texto.match(/Cidade:\s*(?:\(\s*(\d+)\s*\))?\s*([^\n\r]*?)\s+UF:\s*([A-Z]{2})/i);
+  return {
+    rua, bairro,
+    municipio: cid ? cid[2].trim() : '',
+    uf: cid ? cid[3] : '',
+    cod_ibge: cid ? ibgeComDigito(cid[1]) : ''
+  };
+}
+
+/**
+ * Código IBGE do município com o dígito verificador.
+ * O CELK mostra só os 6 primeiros dígitos, ex.: "( 510622 ) NOVA MUTUM".
+ * O 7º dígito sai da conta do IBGE (pesos 1,2,1,2,1,2; soma os algarismos
+ * de cada produto). 510622 → 5106224. Não depende do nome da cidade.
+ */
+export function ibgeComDigito(cod) {
+  const dig = String(cod || '').replace(/\D/g, '');
+  if (dig.length === 7) return dig;
+  if (dig.length !== 6) return '';
+  let soma = 0;
+  for (let i = 0; i < 6; i++) {
+    const p = Number(dig[i]) * (i % 2 === 0 ? 1 : 2);
+    soma += Math.floor(p / 10) + (p % 10);
+  }
+  return dig + String((10 - (soma % 10)) % 10);
 }
 
 export function nomeValido(nome) {
@@ -162,7 +185,12 @@ export const PROMPT_ESPELHO =
   '  "numCasa": "número do endereço ou \\"\\"",\n' +
   '  "complemento": "complemento do endereço ou \\"\\"",\n' +
   '  "cpf": "CPF com pontos e traço, ou \\"\\"",\n' +
-  '  "prontuario": "código/prontuário do paciente no CELK ou \\"\\""\n' +
+  '  "prontuario": "código/prontuário do paciente no CELK ou \\"\\"",\n' +
+  '  "rua": "Tp. Logradouro + Logradouro, ex.: RUA DAS OLIVEIRAS, ou \\"\\"",\n' +
+  '  "bairro": "bairro em MAIÚSCULAS ou \\"\\"",\n' +
+  '  "municipio": "cidade de residência (Dados Residenciais) em MAIÚSCULAS ou \\"\\"",\n' +
+  '  "uf": "UF da residência, 2 letras, ou \\"\\"",\n' +
+  '  "cod_municipio": "número entre parênteses antes da cidade de residência, ou \\"\\""\n' +
   '}\n' +
   'NUNCA invente dados. Atenção a 0/O, 1/I, 5/S, 8/B nos números.';
 
@@ -183,4 +211,10 @@ export function normalizarEspelhoIA(j) {
     cpf: t(j.cpf),
     prontuario: t(j.prontuario)
   };
+}
+
+/** Endereço que a IA devolveu, no mesmo formato de enderecoDoEspelho. */
+export function enderecoDaIA(j) {
+  const t = (v) => (v === null || v === undefined ? '' : String(v).trim().toUpperCase());
+  return { rua: t(j.rua), bairro: t(j.bairro), municipio: t(j.municipio), uf: t(j.uf).slice(0, 2), cod_ibge: ibgeComDigito(j.cod_municipio) };
 }

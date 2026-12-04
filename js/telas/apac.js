@@ -13,7 +13,7 @@ import { esc, mascararData, brParaISO, partesData, codigoSigtap10, hojeBR } from
 import { buscarCep } from '../lib/endereco.js';
 import { extrairTextoPdf } from '../lib/pdf-texto.js';
 import { interpretarTextoEspelho, leituraSuficiente, nomeValido, camposFaltantes,
-         PROMPT_ESPELHO, normalizarEspelhoIA } from '../lib/espelho-celk.js';
+         PROMPT_ESPELHO, normalizarEspelhoIA, enderecoDoEspelho, enderecoDaIA } from '../lib/espelho-celk.js';
 import { PROMPT_LAUDO, buscarProcedimento, compararComReferencia, sugestaoParaFormulario } from '../lib/sigtap.js';
 import { gerarPdfApac } from '../lib/pdf-apac.js';
 import { matrizQr, novoCodigoVerificacao, urlVerificacao } from '../lib/qr.js';
@@ -492,28 +492,56 @@ async function aoEditarCep(valor) {
   await preencherEndereco(cep);
 }
 
-async function preencherEndereco(cep) {
+const CAMPOS_ENDERECO = ['logradouro', 'bairro', 'municipio', 'uf', 'cod_ibge'];
+const enderecoCompleto = () => CAMPOS_ENDERECO.every((k) => String(form[k] || '').trim());
+
+/**
+ * Busca o endereço pelo CEP (BrasilAPI).
+ * soCompletar = true: o endereço já veio do espelho CELK; o CEP só preenche
+ * os campos que ficaram vazios e não reclama se não achar.
+ * Valor vazio do CEP nunca apaga o que já está no campo.
+ */
+async function preencherEndereco(cep, { soCompletar = false } = {}) {
+  if (soCompletar && enderecoCompleto()) return;
+  const temRua = !!String(form.logradouro || '').trim();
   try {
     const r = await buscarCep(cep);
-    if (!r) { toast('CEP ' + cep + ' não encontrado. Preencha o endereço à mão.', 'CEP', 'aviso'); return; }
-    gravar('logradouro', r.logradouro);
-    gravar('bairro', r.bairro);
-    gravar('municipio', r.municipio);
-    gravar('uf', r.uf);
-    if (r.cod_ibge) gravar('cod_ibge', r.cod_ibge);
+    if (!r) {
+      if (!temRua) toast('CEP ' + cep + ' não encontrado. Preencha o endereço à mão.', 'CEP', 'aviso');
+      return;
+    }
+    CAMPOS_ENDERECO.forEach((k) => {
+      if (!r[k]) return;
+      if (soCompletar && String(form[k] || '').trim()) return;
+      gravar(k, r[k]);
+    });
     salvarDepois();
   } catch (e) {
     console.warn('CEP:', e);
-    toast('Não consegui buscar o CEP agora. Preencha o endereço à mão.', 'CEP', 'aviso');
+    if (!temRua) toast('Não consegui buscar o CEP agora. Preencha o endereço à mão.', 'CEP', 'aviso');
   }
 }
 
-function carregarPacienteNoForm(p) {
+/**
+ * Carrega o paciente no formulário.
+ * end = endereço lido do espelho CELK (rua, bairro, cidade, UF, IBGE) — vale
+ * mais que o do CEP. Sem espelho, o endereço vem só do CEP, como antes.
+ */
+function carregarPacienteNoForm(p, end = null) {
   const cep = aplicarPaciente(form, p);
+  const doEspelho = end && (end.rua || end.bairro || end.municipio);
+  CAMPOS_ENDERECO.forEach((k) => { form[k] = ''; });
+  if (doEspelho) {
+    form.logradouro = String(end.rua || '').toUpperCase();
+    form.bairro = String(end.bairro || '').toUpperCase();
+    form.municipio = String(end.municipio || '').toUpperCase();
+    form.uf = String(end.uf || '').toUpperCase();
+    form.cod_ibge = end.cod_ibge || '';
+  }
   preencherEntradas();
   atualizarResumo();
   salvarDepois();
-  if (cep) preencherEndereco(cep);
+  if (cep) preencherEndereco(cep, { soCompletar: !!doEspelho });
 }
 
 // ============================================================
@@ -644,10 +672,11 @@ async function processarEspelho(arquivo, status, janela) {
 
     // 1) texto do PDF (de graça)
     let d = null;
+    let end = null;   // endereço do espelho (rua, bairro, cidade, UF, IBGE)
     let viaIA = false;
     try {
       const t = await extrairTextoPdf(buffer);
-      if (t.temTexto) d = interpretarTextoEspelho(t.texto);
+      if (t.temTexto) { d = interpretarTextoEspelho(t.texto); end = enderecoDoEspelho(t.texto); }
     } catch (e) {
       console.warn('pdf.js:', e);
     }
@@ -663,7 +692,9 @@ async function processarEspelho(arquivo, status, janela) {
           { type: 'text', text: 'Extraia os dados do paciente conforme instruído.' }
         ]
       });
-      d = normalizarEspelhoIA(dados.interpretarJsonIA(r.texto));
+      const j = dados.interpretarJsonIA(r.texto);
+      d = normalizarEspelhoIA(j);
+      end = enderecoDaIA(j);
       viaIA = true;
     }
 
@@ -672,7 +703,7 @@ async function processarEspelho(arquivo, status, janela) {
     // 3) já está cadastrado? (CNS ou CPF)
     const existente = await dados.pacienteExistente(soDigitos(d.cns), soDigitos(d.cpf));
     if (existente) {
-      carregarPacienteNoForm(existente);
+      carregarPacienteNoForm(existente, end);
       status.innerHTML = '<div class="msg ok">ℹ️ <b>' + esc(existente.nome) + '</b> já estava cadastrado. Os dados foram carregados no formulário.</div>';
       janela.definirBotoes([{ texto: 'OK', classe: 'principal' }]);
       return;
@@ -694,7 +725,7 @@ async function processarEspelho(arquivo, status, janela) {
       '<p>Carregar os dados no formulário agora?</p>';
     janela.definirBotoes([
       { texto: 'Não' },
-      { texto: '✅ Sim, carregar', classe: 'principal', acao: (fechar) => { carregarPacienteNoForm(novo); fechar(); toast(novo.nome, '✅ Paciente carregado'); } }
+      { texto: '✅ Sim, carregar', classe: 'principal', acao: (fechar) => { carregarPacienteNoForm(novo, end); fechar(); toast(novo.nome, '✅ Paciente carregado'); } }
     ]);
   } catch (e) {
     status.innerHTML = '<div class="msg erro">❌ ' + esc(e.message) + '</div>';
