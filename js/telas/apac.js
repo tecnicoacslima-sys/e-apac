@@ -20,7 +20,7 @@ import { matrizQr, novoCodigoVerificacao, urlVerificacao } from '../lib/qr.js';
 import { PROMPT_GMUS, interpretarRelatorioGmus, aplicarRelatorioGmus, mesmoPaciente, CAMPOS_FIXOS } from '../lib/relatorio-gmus.js';
 import { abrirBuscaSigtap } from './sigtap.js';
 import { abrirBuscaRegulacao, termoDoProcedimento } from './regulacao.js';
-import { avisoDoProcedimento, textoDoAviso } from '../lib/avisos-procedimento.js';
+import { avisoDoProcedimento, avisoPerguntaAntes, textoDoAviso } from '../lib/avisos-procedimento.js';
 
 const LIMITE_PDF_MB = 22;   // a IA aceita ~32 MB por pedido; o base64 aumenta ~33%
 
@@ -365,7 +365,7 @@ function avisarProcedimento() {
   ultimoAvisado = cod;
   const a = avisoDoProcedimento(cod);
   if (!a) return;
-  if (a.tipo === 'bloqueio') alerta(a.titulo, a.html);
+  if (avisoPerguntaAntes(a)) alerta(a.titulo, a.html);
   else toast(textoDoAviso(a), a.titulo, 'aviso', 8);
 }
 
@@ -1029,9 +1029,9 @@ async function passo3GerarPdf(botao, completo = false) {
     return;
   }
   const avisoProc = avisoDoProcedimento(form.proc_codigo);
-  if (avisoProc && avisoProc.tipo === 'bloqueio') {
-    const seguir = await confirmar(avisoProc.titulo, avisoProc.html + '<br><br>Gerar a APAC mesmo assim?',
-      { sim: 'Sim, gerar mesmo assim', nao: 'Não, vou corrigir' });
+  if (avisoPerguntaAntes(avisoProc)) {
+    const seguir = await confirmar(avisoProc.titulo, avisoProc.html + '<br><br><b>' + (avisoProc.pergunta || 'Gerar a APAC mesmo assim?') + '</b>',
+      { sim: avisoProc.sim || 'Sim, gerar mesmo assim', nao: avisoProc.nao || 'Não, vou corrigir' });
     if (!seguir) return;
   }
 
