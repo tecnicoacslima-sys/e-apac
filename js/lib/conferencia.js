@@ -95,6 +95,11 @@ export function montarPromptConferencia(fontesPresentes, unidade = {}) {
     '  • Números com barra depois do nome do logradouro (ex.: "RUA DOS FLAMBOYANTS 1/99998", "AV BRASIL 2/1998"): é a faixa de numeração do CEP que o CADSUS traz sozinho (lado ímpar/par da rua). Ignore essa faixa e compare só o nome do logradouro e o CEP.\n' +
     '  • Bairro abreviado ou cortado no espelho impresso (ex.: "RESIDENCIAL DAS", "RESID DAS PALMEIRAS", "RES DAS PALMEIRAS", "JD PRIMAVERA"): é limite de espaço do layout do espelho. Se o começo bate com o bairro dos outros documentos, é "ok".\n' +
     '  • Nesses dois casos não escreva observação e não cite o assunto no resumo.\n' +
+    '- CEP e endereço — NÃO são erros (marque "ok" se o resto confere):\n' +
+    '  • Formato do CEP: "78450000", "78.450-000", "78450-000", "78.450000" são o MESMO CEP. Compare só os números.\n' +
+    '  • CEP geral/antigo do município (termina em "000", ex.: 78450-000) em qualquer documento — principalmente no comprovante (conta de água ou luz, a concessionária usa o CEP antigo): se bairro, logradouro e número forem compatíveis entre os documentos, o CEP é "ok".\n' +
+    '  • Comprovante com logradouro "RUA INDEFINIDA", "INDEFINIDO", "NÃO INFORMADO" ou sem nome de rua, ou número "S/N" / "SEM NÚMERO": o comprovante não informa esse dado; não é divergência. Se os outros documentos concordam entre si, o campo é "ok".\n' +
+    '  • Nesses casos não escreva observação e não cite o assunto no resumo.\n' +
     '- Observação: APENAS quando status for "divergente" ou "atencao". Máximo 1 frase curta e direta (até ~20 palavras), indicando só quais fontes divergem e a ação sugerida. NÃO escreva observação para campos "ok".\n\n' +
     'Responda SOMENTE com JSON válido, sem texto antes ou depois, sem markdown:\n' +
     '{\n' +
@@ -163,7 +168,7 @@ export function normalizarResultado(obj, fontesPresentes) {
     item.observacao = item.status === 'ok' ? null : valor(c.observacao);
     return item;
   });
-  const ajustados = ajustarRegrasSus(campos);
+  const ajustados = ajustarRegrasEndereco(campos);
   let resumo = valor(obj.resumo) || '';
   if (ajustados && campos.every((c) => c.status === 'ok')) resumo = 'Todos os campos conferem entre os documentos.';
   return {
@@ -209,39 +214,104 @@ export function abreviadoOuCortado(sus, outro) {
   return a.every((p, i) => p === b[i] || abreviaPalavra(p, b[i]));
 }
 
-/** Os outros documentos (fora o SUS) concordam entre si? Devolve o valor, ou null. */
-function valorDosOutros(c) {
-  const outros = CONF_FONTES.filter((f) => f.chave !== 'sus').map((f) => c[f.chave]).filter(Boolean);
+/**
+ * Os documentos (fora os de `excluir`) concordam entre si? Devolve o valor, ou null.
+ * Padrão: todos menos o SUS.
+ */
+function valorDosOutros(c, excluir = ['sus']) {
+  const outros = CONF_FONTES.filter((f) => excluir.indexOf(f.chave) === -1).map((f) => c[f.chave]).filter(Boolean);
   if (!outros.length) return null;
   const base = simplificar(outros[0]);
   return outros.every((v) => simplificar(v) === base) ? outros[0] : null;
 }
 
+// ------------------------------------------------------------
+// CEP: só os números contam; CEP geral do município (…000) não é erro
+// ------------------------------------------------------------
+/** "78.450-000" / "78450000" / "78.450000" → "78450000" */
+export function digitosCep(v) {
+  return String(v || '').replace(/\D/g, '');
+}
+
+/** CEP geral/antigo do município: 8 números terminados em 000 (ex.: 78450-000). */
+export function cepGeral(v) {
+  const d = digitosCep(v);
+  return d.length === 8 && d.endsWith('000');
+}
+
+/** Comprovante sem nome de rua: "RUA INDEFINIDA", "INDEFINIDO", "NÃO INFORMADO", "SEM NOME"… */
+export function logradouroIndefinido(v) {
+  const t = simplificar(v);
+  if (!t) return false;
+  return /\bINDEFINID|\bNAO INFORMAD|\bSEM NOME\b|\bSEM DENOMINACAO\b|\bNAO CONSTA\b/.test(t) ||
+    /^(RUA|AVENIDA|AV|R|ESTRADA|TRAVESSA)$/.test(t);
+}
+
+/** Número que não informa nada: "S/N", "SN", "SEM NÚMERO", "0". */
+export function numeroSemNumero(v) {
+  const t = simplificar(v);
+  return /^(S N|SN|S NUMERO|SEM NUMERO|SEM N|0+)$/.test(t);
+}
+
 /**
- * Faixa do CEP no logradouro e bairro abreviado/cortado no espelho SUS não são erros.
+ * Regras de endereço que NÃO são erros (rede de segurança, caso a IA ainda marque):
+ *  • SUS: faixa de numeração no logradouro ("RUA X 1/99998") e bairro abreviado/cortado;
+ *  • comprovante com "RUA INDEFINIDA" ou número "S/N": o dado não foi informado ali;
+ *  • CEP: só os números contam (78.450-000 = 78450000); CEP geral/antigo (…000),
+ *    comum em conta de água e luz, não é erro quando bairro, logradouro e número conferem.
  * Muda o campo para "ok" quando só sobra essa diferença. Devolve true se mudou algo.
  */
-export function ajustarRegrasSus(campos) {
+export function ajustarRegrasEndereco(campos) {
   const achar = (nome) => campos.find((c) => simplificar(c.campo) === nome);
-  const cep = achar('CEP');
-  const cepOk = !cep || cep.status === 'ok';
   let mudou = false;
   const conformar = (c) => { c.status = 'ok'; c.observacao = null; mudou = true; };
+  const comp = 'comprovante_endereco';
 
+  const cep = achar('CEP');
+  // CEPs iguais só pelos números (sem contar os gerais)
+  const cepsEspecificos = cep ? CONF_FONTES.map((f) => cep[f.chave]).filter(Boolean).filter((v) => !cepGeral(v)).map(digitosCep) : [];
+  const cepCompativel = !cep || cep.status === 'ok' || cepsEspecificos.every((d) => d === cepsEspecificos[0]);
+
+  // 1) LOGRADOURO — faixa do CEP no SUS; "rua indefinida" no comprovante
   const log = achar('LOGRADOURO');
-  if (log && log.status !== 'ok' && log.sus && cepOk) {
-    const outros = valorDosOutros(log);
-    const susLimpo = tirarFaixaCep(log.sus);
-    if (outros && (simplificar(susLimpo) === simplificar(outros) || abreviadoOuCortado(susLimpo, outros))) conformar(log);
+  if (log && log.status !== 'ok') {
+    const indefinido = !!(log[comp] && logradouroIndefinido(log[comp]));
+    // fontes que contam: todas com valor, menos o comprovante quando ele diz "rua indefinida"
+    const valores = CONF_FONTES.filter((f) => log[f.chave] && !(indefinido && f.chave === comp))
+      .map((f) => (f.chave === 'sus' ? tirarFaixaCep(log[f.chave]) : log[f.chave]));
+    const parecidos = (a, b) => simplificar(a) === simplificar(b) || abreviadoOuCortado(a, b) || abreviadoOuCortado(b, a);
+    const batem = valores.every((a) => valores.every((b) => parecidos(a, b)));
+    // só a faixa do SUS era a diferença → exige CEP compatível (como antes); "rua indefinida" → não exige
+    if (valores.length && batem && (indefinido || cepCompativel)) conformar(log);
   }
 
+  // 2) BAIRRO — abreviado/cortado no SUS
   const bairro = achar('BAIRRO');
   if (bairro && bairro.status !== 'ok' && bairro.sus) {
     const outros = valorDosOutros(bairro);
     if (outros && abreviadoOuCortado(bairro.sus, outros)) conformar(bairro);
   }
+
+  // 3) NÚMERO — "S/N" no comprovante
+  const num = achar('NUMERO');
+  if (num && num.status !== 'ok' && num[comp] && numeroSemNumero(num[comp])) {
+    const outros = valorDosOutros(num, [comp]);
+    const quantos = CONF_FONTES.filter((f) => f.chave !== comp && num[f.chave]).length;
+    if (outros || quantos <= 1) conformar(num);
+  }
+
+  // 4) CEP — formato diferente ou CEP geral/antigo, com o endereço compatível
+  if (cep && cep.status !== 'ok') {
+    const enderecoOk = ['BAIRRO', 'LOGRADOURO', 'NUMERO'].every((n) => { const c = achar(n); return !c || c.status === 'ok'; });
+    const todos = CONF_FONTES.map((f) => cep[f.chave]).filter(Boolean).map(digitosCep);
+    const soFormato = todos.length > 0 && todos.every((d) => d === todos[0]);
+    if (soFormato || (enderecoOk && cepCompativel)) conformar(cep);
+  }
   return mudou;
 }
+
+/** Nome antigo (mantido para quem ainda chama). */
+export const ajustarRegrasSus = ajustarRegrasEndereco;
 
 export function contarStatus(campos) {
   const n = { ok: 0, divergente: 0, atencao: 0, total: (campos || []).length };
