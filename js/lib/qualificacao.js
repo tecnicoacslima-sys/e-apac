@@ -70,7 +70,8 @@ export function montarPromptLaudo(b, unidade = {}) {
     'TAREFA 2 — Na LISTA DE TRECHOS DO PROTOCOLO abaixo, escolha os trechos que valem para ESTE pedido (até ' + QUALIF.MAX_TRECHOS + '), em ordem de importância:\n' +
     '- Prefira SEMPRE a fonte "mutum" (protocolo municipal de Nova Mutum, set/2025). Use "sms" quando for um fluxo específico (DIU, laqueadura, bariátrica, pré-natal, fisioterapia domiciliar…).\n' +
     '- Use "estado" (protocolo de MT, 2011) quando o municipal não tiver o assunto, ou para exames de média/alta complexidade (que trazem pré-requisitos e profissionais solicitantes).\n' +
-    '- Escolha pelo CID, pela justificativa e pela especialidade/procedimento. Se nenhum trecho servir, devolva a lista vazia.\n\n' +
+    '- Escolha pelo CID, pela justificativa e pela especialidade/procedimento. Se nenhum trecho servir, devolva a lista vazia.\n' +
+    '- Casos com formulários próprios — escolha TODOS os trechos do fluxo: cirurgia bariátrica/obesidade para cirurgia → "Obesidade" (mutum) + Anexo I + Anexo II + Anexo III (sms); laqueadura/vasectomia → os dois trechos de laqueadura e vasectomia (sms); plástica reparadora pós-bariátrica → a nota explicativa (sms).\n\n' +
     'LISTA DE TRECHOS DO PROTOCOLO (id | fonte | especialidade | título | códigos):\n' +
     listaDeTitulos(b) + '\n\n' +
     'Responda SOMENTE com JSON válido, sem texto antes ou depois, sem markdown:\n' +
@@ -172,7 +173,7 @@ export function montarPromptAnalise(laudo, itensProtocolo, hoje = new Date()) {
     (i.pagina ? ' (página ' + i.pagina + ')' : '') + '\n' + i.texto).join('\n\n');
 
   return 'Você confere processos de regulação do SUS em Nova Mutum-MT, antes do envio à central. Hoje é ' + dataHoje + '.\n\n' +
-    'Você vai receber o LAUDO APAC de um paciente e, se houver, os EXAMES anexados. Abaixo estão os TRECHOS DO PROTOCOLO de regulação que valem para este pedido.\n\n' +
+    'Você vai receber o LAUDO APAC de um paciente e, se houver, os EXAMES anexados. Junto dos exames podem vir FORMULÁRIOS e ANEXOS preenchidos (ex.: Anexos I, II e III da cirurgia bariátrica, avaliações de nutricionista e psicólogo, termos e declarações). Abaixo estão os TRECHOS DO PROTOCOLO de regulação que valem para este pedido.\n\n' +
     'Dados já lidos do laudo: procedimento "' + (laudo.procedimento || '?') + '"' + (laudo.codigo ? ' (SIGTAP ' + laudo.codigo + ')' : '') +
     ', CID ' + (laudo.cid || '?') + (laudo.cid_descricao ? ' — ' + laudo.cid_descricao : '') +
     ', solicitante ' + (laudo.solicitante || '?') + (laudo.solicitante_categoria ? ' (' + laudo.solicitante_categoria + ')' : '') + '.\n\n' +
@@ -182,13 +183,13 @@ export function montarPromptAnalise(laudo, itensProtocolo, hoje = new Date()) {
     '- "exame": cada exame/resultado exigido (ex.: TSH, T4 livre, ultrassom de tireoide com descrição do nódulo). Procure nos EXAMES anexados e também no texto do laudo (o médico pode ter transcrito o resultado).\n' +
     '- "clinico": dados que o laudo precisa trazer (sinais e sintomas, medicação com dose, peso, tempo de evolução, tratamento prévio, história familiar…).\n' +
     '- "solicitante": se o protocolo diz quem pode solicitar, confira se o profissional do laudo é um deles.\n' +
-    '- "criterio": critério de encaminhamento (o caso se encaixa no "encaminhar quando…"?). Seja prudente: só marque "faltando" se o laudo claramente não mostra o critério.\n' +
+    '- "criterio": critério de encaminhamento (o caso se encaixa no "encaminhar quando…"?). Seja prudente: só marque "faltando" se o laudo claramente não mostra o critério.\n' +    '- "anexo": quando um trecho é um FORMULÁRIO/ANEXO (ex.: "Anexo I", "Anexo II", "Anexo III", termo, declaração), crie um item para o formulário em si (está anexado? está preenchido por inteiro? tem assinatura e carimbo com o registro do profissional — CRM, CRN, CRP?) e itens para os dados obrigatórios que faltarem nele. O protocolo diz que formulário incompleto é devolvido: na dúvida, marque "atencao".\n' +
     'Regras:\n' +
     '- Use SÓ o que está nos trechos. Não invente exigências que o protocolo não traz.\n' +
     '- Itens alternativos ("T4 livre OU T4 total") viram UM item; basta um deles.\n' +
     '- Status: "ok" = presente e adequado; "faltando" = não encontrado em nenhum arquivo; "atencao" = encontrado mas incompleto, ilegível, sem data, ou fora do prazo.\n' +
     '- Prazo: se o protocolo der prazo, use-o. Se pedir exame "atualizado/recente" sem prazo, considere até ' + QUALIF.MESES_ATUALIZADO + ' meses antes de hoje; mais antigo = "atencao". Sempre informe a data do exame quando houver.\n' +
-    '- "encontrado_em": "exames", "laudo", "laudo e exames" ou null.\n' +
+    '- "encontrado_em": "exames", "anexos", "laudo", "laudo e exames" ou null.\n' +
     '- "evidencia": o que você viu (ex.: "TSH 6,2 em 03/10/2026"), até 15 palavras; null se faltando.\n' +
     '- "trecho_id": id do trecho de onde veio a exigência.\n' +
     '- Liste também, em "exames_sem_uso", os exames anexados que o protocolo não pede (só o nome), e em "arquivos_ilegiveis" o que não deu para ler.\n' +
@@ -196,7 +197,7 @@ export function montarPromptAnalise(laudo, itensProtocolo, hoje = new Date()) {
     '- "pendencias_paciente": frase curta, em linguagem simples para o paciente, dizendo o que ele precisa trazer (null se nada).\n\n' +
     'Responda SOMENTE com JSON válido, sem texto antes ou depois, sem markdown:\n' +
     '{\n' +
-    '  "itens": [ { "tipo": "exame|clinico|solicitante|criterio", "item": "nome curto", "status": "ok|faltando|atencao", "encontrado_em": "…", "evidencia": "…", "trecho_id": número } ],\n' +
+    '  "itens": [ { "tipo": "exame|clinico|solicitante|criterio|anexo", "item": "nome curto", "status": "ok|faltando|atencao", "encontrado_em": "…", "evidencia": "…", "trecho_id": número } ],\n' +
     '  "exames_sem_uso": ["…"], "arquivos_ilegiveis": ["…"],\n' +
     '  "situacao": "pronto|pendente",\n' +
     '  "resumo": "até 2 frases curtas",\n' +
@@ -211,7 +212,7 @@ export function normalizarStatusItem(s) {
   return 'atencao';
 }
 
-const TIPOS = ['exame', 'clinico', 'solicitante', 'criterio'];
+const TIPOS = ['exame', 'clinico', 'solicitante', 'criterio', 'anexo'];
 
 export function normalizarAnalise(obj, trechos) {
   if (!obj || !Array.isArray(obj.itens)) throw new Error('A IA não devolveu o check-list. Tente de novo.');
@@ -249,7 +250,7 @@ export function contarItens(itens) {
 
 export const ROTULO_ITEM = { ok: '✅ Presente', faltando: '❌ Faltando', atencao: '⚠️ Atenção' };
 export const TEXTO_ITEM = { ok: 'Presente', faltando: 'Faltando', atencao: 'Atenção' };
-export const ROTULO_TIPO = { exame: 'Exame', clinico: 'Dado clínico', solicitante: 'Solicitante', criterio: 'Critério' };
+export const ROTULO_TIPO = { exame: 'Exame', clinico: 'Dado clínico', solicitante: 'Solicitante', criterio: 'Critério', anexo: 'Anexo/formulário' };
 
 /** relatorios/<unidade>/2026/12/2026-12-19_QUALIFICACAO_NOME.pdf */
 export function caminhoQualificacao(unidadeId, paciente, data = new Date(), comHora = false) {

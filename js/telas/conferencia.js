@@ -265,7 +265,7 @@ function caixaExames() {
   const botao = h('button', { type: 'button', class: 'btn', title: 'Junta os exames num PDF separado, abaixo de 20 MB (limite do CELK)',
     onclick: (e) => comprimirESalvar(e.currentTarget, ultimoPaciente) }, '🗜️ Comprimir');
   const caixa = h('div', { class: 'conf-fonte exames' },
-    h('div', { class: 'tit' }, 'Exames ', h('span', { class: 'opc' }, '(PDF separado)')),
+    h('div', { class: 'tit' }, 'Exames e anexos ', h('span', { class: 'opc' }, '(PDF separado)')),
     lista, total,
     h('div', { class: 'acoes-exames' }, h('label', { class: 'escolher' }, '📄 Escolher', input), botao));
 
@@ -284,7 +284,7 @@ function caixaExames() {
     const soma = selecaoExames.reduce((s, a) => s + (a.size || 0), 0);
     total.textContent = selecaoExames.length
       ? selecaoExames.length + ' arquivo(s) · ' + textoMB(soma) + (soma > LIMITE_EXAMES_MB * 1048576 ? ' — vai precisar comprimir' : '')
-      : 'Vários arquivos? A ordem de escolha é a ordem no PDF.';
+      : 'Exames e formulários (ex.: Anexos I, II e III da bariátrica). A ordem de escolha é a ordem no PDF.';
     caixa.classList.toggle('tem', selecaoExames.length > 0);
   };
   input.addEventListener('change', () => { adicionar(input.files); input.value = ''; });
