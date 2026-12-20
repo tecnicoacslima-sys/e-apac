@@ -376,6 +376,22 @@ function montarBusca({ termoInicial = '', dentroDeJanela = false } = {}) {
     const palavras = palavrasDaBusca(termo);
     if (!itens.length) {
       info.textContent = '';
+      // com filtro ligado: procura em tudo e oferece tirar os filtros
+      const emTudo = (fonte || especialidade) && termo ? procurar(termo, {}).itens : [];
+      if (emTudo.length) {
+        const onde = [...new Set(emTudo.slice(0, 6).map((it) => (FONTES[it.fonte] || it.fonte) + ' › ' + it.especialidade))].join(' · ');
+        lista.appendChild(h('div', { class: 'msg aviso', style: { display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' } },
+          h('span', { style: { flex: '1', minWidth: '220px' } }, 'Nada encontrado com os filtros marcados, mas achei ',
+            h('b', null, emTudo.length + ' trecho(s)'), ' em outros filtros: ', onde + '.'),
+          h('button', { type: 'button', class: 'btn principal', onclick: () => {
+            fonte = '';
+            botoesFonte.querySelectorAll('button').forEach((b, i) => b.classList.toggle('ativa', i === 0));
+            montarEspecialidades();
+            especSel.value = '';
+            desenhar();
+          } }, '🔎 Mostrar em todos')));
+        return;
+      }
       lista.appendChild(h('div', { class: 'msg aviso' }, 'Nada encontrado. Tente outra palavra (ex.: o nome da doença ou do exame) ou troque o filtro.'));
       return;
     }
