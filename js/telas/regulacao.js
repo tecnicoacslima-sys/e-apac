@@ -261,17 +261,17 @@ function cartao(it, palavras, aberto) {
     h('summary', null,
       h('span', { class: 'reg-fonte' }, FONTES[it.fonte]),
       h('span', { class: 'reg-titulo', html: marcarPalavras(esc(it.titulo), palavras) }),
-      h('span', { class: 'reg-onde' }, it.especialidade + (it.grupo && it.grupo !== it.especialidade ? ' · ' + it.grupo : '') + ' · pág. ' + it.pagina)),
+      h('span', { class: 'reg-onde' }, it.especialidade + (it.grupo && it.grupo !== it.especialidade ? ' · ' + it.grupo : '') + (it.pagina ? ' · pág. ' + it.pagina : ' · lista da unidade'))),
     corpo,
     h('div', { class: 'botoes reg-acoes' },
-      h('a', { class: 'btn pequeno', href: linkPdf(it), target: '_blank', rel: 'noopener' }, '📄 Abrir no PDF (pág. ' + it.pagina + ')'),
+      it.pdf ? h('a', { class: 'btn pequeno', href: linkPdf(it), target: '_blank', rel: 'noopener' }, '📄 Abrir no PDF (pág. ' + it.pagina + ')') : null,
       h('button', { type: 'button', class: 'btn pequeno', onclick: async () => {
-        const txt = it.titulo + ' — ' + FONTES[it.fonte] + ' (' + it.especialidade + ', pág. ' + it.pagina + ')\n\n' + it.texto;
+        const txt = it.titulo + ' — ' + FONTES[it.fonte] + ' (' + it.especialidade + (it.pagina ? ', pág. ' + it.pagina : '') + ')\n\n' + it.texto;
         try { await navigator.clipboard.writeText(txt); toast('Texto copiado.', '📋 Copiado', 'ok', 3); }
         catch (e) { toast('Não consegui copiar. Selecione o texto e copie.', 'Atenção', 'aviso'); }
       } }, '📋 Copiar texto'),
-      h('button', { type: 'button', class: 'btn pequeno', title: 'Recorta este trecho da página original do protocolo e copia como imagem',
-        onclick: () => printDoProtocolo(it) }, '📸 Print do protocolo')));
+      it.pdf ? h('button', { type: 'button', class: 'btn pequeno', title: 'Recorta este trecho da página original do protocolo e copia como imagem',
+        onclick: () => printDoProtocolo(it) }, '📸 Print do protocolo') : null));
   return det;
 }
 
