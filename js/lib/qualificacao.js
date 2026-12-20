@@ -72,7 +72,8 @@ export function montarPromptLaudo(b, unidade = {}) {
     '- Use "estado" (protocolo de MT, 2011) quando o municipal não tiver o assunto, ou para exames de média/alta complexidade (que trazem pré-requisitos e profissionais solicitantes).\n' +
     '- Escolha pelo CID, pela justificativa e pela especialidade/procedimento. Se nenhum trecho servir, devolva a lista vazia.\n' +
     '- Casos com formulários próprios — escolha TODOS os trechos do fluxo: cirurgia bariátrica/obesidade para cirurgia → "Obesidade" (mutum) + Anexo I + Anexo II + Anexo III + "exames pré-operatórios" (sms); laqueadura/vasectomia → os dois trechos de laqueadura e vasectomia (sms); plástica reparadora pós-bariátrica → a nota explicativa (sms).\n' +
-    '- Risco cirúrgico / parecer pré-operatório / avaliação cardiológica antes de cirurgia (o laudo fala em risco cirúrgico, pré-operatório, "liberação para cirurgia" ou cita a cirurgia programada) → escolha "Risco cirúrgico — exames pré-operatórios (lista da unidade)" (sms) + "Parecer Cardiológico – Pré-operatório / Avaliação do Risco Cirúrgico" (estado).\n\n' +
+    '- Colonoscopia ou endoscopia digestiva alta → o trecho do exame (mutum) + "Anexo XII" (mutum) + "Risco cirúrgico e pré-operatório — regra da unidade" (sms).\n' +
+    '- Cirurgia eletiva (AIH), cirurgia ortopédica, risco cirúrgico / parecer pré-operatório / avaliação cardiológica antes de cirurgia → "Risco cirúrgico e pré-operatório — regra da unidade" (sms) + "Laudo para Internação Hospitalar - AIH" (mutum) + o trecho da especialidade/doença, se houver; para pedido ao cardiologista, também "Parecer Cardiológico – Pré-operatório / Avaliação do Risco Cirúrgico" (estado).\n\n' +
     'LISTA DE TRECHOS DO PROTOCOLO (id | fonte | especialidade | título | códigos):\n' +
     listaDeTitulos(b) + '\n\n' +
     'Responda SOMENTE com JSON válido, sem texto antes ou depois, sem markdown:\n' +
@@ -184,7 +185,9 @@ export function montarPromptAnalise(laudo, itensProtocolo, hoje = new Date()) {
     '- "exame": cada exame/resultado exigido (ex.: TSH, T4 livre, ultrassom de tireoide com descrição do nódulo). Procure nos EXAMES anexados e também no texto do laudo (o médico pode ter transcrito o resultado).\n' +
     '- "clinico": dados que o laudo precisa trazer (sinais e sintomas, medicação com dose, peso, tempo de evolução, tratamento prévio, história familiar…).\n' +
     '- "solicitante": se o protocolo diz quem pode solicitar, confira se o profissional do laudo é um deles.\n' +
-    '- "criterio": critério de encaminhamento (o caso se encaixa no "encaminhar quando…"?). Seja prudente: só marque "faltando" se o laudo claramente não mostra o critério.\n' +    '- "anexo": quando um trecho é um FORMULÁRIO/ANEXO (ex.: "Anexo I", "Anexo II", "Anexo III", termo, declaração), crie um item para o formulário em si (está anexado? está preenchido por inteiro? tem assinatura e carimbo com o registro do profissional — CRM, CRN, CRP?) e itens para os dados obrigatórios que faltarem nele. O protocolo diz que formulário incompleto é devolvido: na dúvida, marque "atencao".\n' +
+    '- "criterio": critério de encaminhamento (o caso se encaixa no "encaminhar quando…"?). Seja prudente: só marque "faltando" se o laudo claramente não mostra o critério.\n' +    '- "resultado": SÓ quando o pedido for cirurgia, bariátrica, procedimento com sedação (colonoscopia, endoscopia) ou risco cirúrgico/pré-operatório. Para cada exame anexado, compare o valor com a FAIXA DE REFERÊNCIA impressa no próprio laudo do laboratório (não use valores de memória). Cada resultado FORA da referência vira um item "resultado" com status "atencao" e evidência no formato "Hemoglobina 9,8 g/dL (ref. 13,5–17,5)". Laudo de ECG, raio-X ou imagem com conclusão alterada também vira "resultado". Dê atenção a: glicemia, hemoglobina glicada, hemoglobina/hematócrito, plaquetas, leucócitos, TP/INR/TTPA, ureia, creatinina, sódio e potássio. Não dê diagnóstico nem diga se pode operar: só aponte o valor fora da referência. Se nada estiver fora, não crie item "resultado". Nos outros pedidos (consultas comuns), exame alterado é o motivo do encaminhamento: NÃO crie item "resultado".\n' +
+    '- Regra de idade/comorbidade (quando o trecho "regra da unidade" de risco cirúrgico estiver entre os trechos): calcule a idade pela data de nascimento e hoje; procure comorbidades no laudo e nos anexos. Mais de 60 anos OU comorbidade → item "exame" para o laudo/parecer do cardiologista (ou APAC de risco cirúrgico). Até 60 anos e sem comorbidade → não cobre cardiologista; se houver pedido de risco cardiológico sem justificativa, item "criterio" com "atencao" (protocolo: é devolvido). Cite na evidência a idade e as comorbidades achadas.\n' +
+    '- "anexo": quando um trecho é um FORMULÁRIO/ANEXO (ex.: "Anexo I", "Anexo II", "Anexo III", termo, declaração), crie um item para o formulário em si (está anexado? está preenchido por inteiro? tem assinatura e carimbo com o registro do profissional — CRM, CRN, CRP?) e itens para os dados obrigatórios que faltarem nele. O protocolo diz que formulário incompleto é devolvido: na dúvida, marque "atencao".\n' +
     'Regras:\n' +
     '- Use SÓ o que está nos trechos. Não invente exigências que o protocolo não traz.\n' +
     '- Itens alternativos ("T4 livre OU T4 total") viram UM item; basta um deles.\n' +
@@ -195,10 +198,11 @@ export function montarPromptAnalise(laudo, itensProtocolo, hoje = new Date()) {
     '- "trecho_id": id do trecho de onde veio a exigência.\n' +
     '- Liste também, em "exames_sem_uso", os exames anexados que o protocolo não pede (só o nome), e em "arquivos_ilegiveis" o que não deu para ler.\n' +
     '- "situacao": "pronto" se nenhum item está "faltando" nem "atencao"; senão "pendente".\n' +
-    '- "pendencias_paciente": frase curta, em linguagem simples para o paciente, dizendo o que ele precisa trazer (null se nada).\n\n' +
+    '- "pendencias_paciente": frase curta, em linguagem simples para o paciente, dizendo o que ele precisa trazer (null se nada). Se houver resultado alterado, diga que ele precisa voltar à consulta médica para avaliar os exames antes do envio — sem citar doença nem gravidade.\n' +
+    '- Se houver item "resultado", comece o "resumo" com: "Exames com resultado fora da referência — avaliar com o médico antes de enviar."\n\n' +
     'Responda SOMENTE com JSON válido, sem texto antes ou depois, sem markdown:\n' +
     '{\n' +
-    '  "itens": [ { "tipo": "exame|clinico|solicitante|criterio|anexo", "item": "nome curto", "status": "ok|faltando|atencao", "encontrado_em": "…", "evidencia": "…", "trecho_id": número } ],\n' +
+    '  "itens": [ { "tipo": "exame|clinico|solicitante|criterio|anexo|resultado", "item": "nome curto", "status": "ok|faltando|atencao", "encontrado_em": "…", "evidencia": "…", "trecho_id": número } ],\n' +
     '  "exames_sem_uso": ["…"], "arquivos_ilegiveis": ["…"],\n' +
     '  "situacao": "pronto|pendente",\n' +
     '  "resumo": "até 2 frases curtas",\n' +
@@ -213,7 +217,7 @@ export function normalizarStatusItem(s) {
   return 'atencao';
 }
 
-const TIPOS = ['exame', 'clinico', 'solicitante', 'criterio', 'anexo'];
+const TIPOS = ['exame', 'clinico', 'solicitante', 'criterio', 'anexo', 'resultado'];
 
 export function normalizarAnalise(obj, trechos) {
   if (!obj || !Array.isArray(obj.itens)) throw new Error('A IA não devolveu o check-list. Tente de novo.');
@@ -251,7 +255,7 @@ export function contarItens(itens) {
 
 export const ROTULO_ITEM = { ok: '✅ Presente', faltando: '❌ Faltando', atencao: '⚠️ Atenção' };
 export const TEXTO_ITEM = { ok: 'Presente', faltando: 'Faltando', atencao: 'Atenção' };
-export const ROTULO_TIPO = { exame: 'Exame', clinico: 'Dado clínico', solicitante: 'Solicitante', criterio: 'Critério', anexo: 'Anexo/formulário' };
+export const ROTULO_TIPO = { exame: 'Exame', clinico: 'Dado clínico', solicitante: 'Solicitante', criterio: 'Critério', anexo: 'Anexo/formulário', resultado: 'Resultado alterado' };
 
 /** relatorios/<unidade>/2026/12/2026-12-19_QUALIFICACAO_NOME.pdf */
 export function caminhoQualificacao(unidadeId, paciente, data = new Date(), comHora = false) {
