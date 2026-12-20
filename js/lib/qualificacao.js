@@ -71,7 +71,8 @@ export function montarPromptLaudo(b, unidade = {}) {
     '- Prefira SEMPRE a fonte "mutum" (protocolo municipal de Nova Mutum, set/2025). Use "sms" quando for um fluxo específico (DIU, laqueadura, bariátrica, pré-natal, fisioterapia domiciliar…).\n' +
     '- Use "estado" (protocolo de MT, 2011) quando o municipal não tiver o assunto, ou para exames de média/alta complexidade (que trazem pré-requisitos e profissionais solicitantes).\n' +
     '- Escolha pelo CID, pela justificativa e pela especialidade/procedimento. Se nenhum trecho servir, devolva a lista vazia.\n' +
-    '- Casos com formulários próprios — escolha TODOS os trechos do fluxo: cirurgia bariátrica/obesidade para cirurgia → "Obesidade" (mutum) + Anexo I + Anexo II + Anexo III + "exames pré-operatórios" (sms); laqueadura/vasectomia → os dois trechos de laqueadura e vasectomia (sms); plástica reparadora pós-bariátrica → a nota explicativa (sms).\n\n' +
+    '- Casos com formulários próprios — escolha TODOS os trechos do fluxo: cirurgia bariátrica/obesidade para cirurgia → "Obesidade" (mutum) + Anexo I + Anexo II + Anexo III + "exames pré-operatórios" (sms); laqueadura/vasectomia → os dois trechos de laqueadura e vasectomia (sms); plástica reparadora pós-bariátrica → a nota explicativa (sms).\n' +
+    '- Risco cirúrgico / parecer pré-operatório / avaliação cardiológica antes de cirurgia (o laudo fala em risco cirúrgico, pré-operatório, "liberação para cirurgia" ou cita a cirurgia programada) → escolha o trecho "Parecer Cardiológico – Pré-operatório / Avaliação do Risco Cirúrgico" (estado), mesmo sendo do Estado.\n\n' +
     'LISTA DE TRECHOS DO PROTOCOLO (id | fonte | especialidade | título | códigos):\n' +
     listaDeTitulos(b) + '\n\n' +
     'Responda SOMENTE com JSON válido, sem texto antes ou depois, sem markdown:\n' +
