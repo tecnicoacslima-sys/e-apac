@@ -349,6 +349,24 @@ export async function listarConferencias(texto, limite = 100) {
   return ok(await q.order('criado_em', { ascending: false }).limit(limite)) || [];
 }
 
+// ---------------- QUALIFICAÇÕES (laudo + exames × protocolo) ----------------
+const COLUNAS_QUALIF = 'id, criado_em, conferencia_id, paciente, cns, procedimento, codigo, cid, laudo, protocolo, itens, situacao, resumo, extras, arquivos, relatorio_path';
+/** Grava uma qualificação. Devolve { id, criado_em }. */
+export async function registrarQualificacao(linha) {
+  return ok(await sb.from('qualificacoes').insert(linha).select('id, criado_em').single());
+}
+/** As 100 qualificações mais recentes; texto = parte do nome, CNS (6+ números) ou procedimento. */
+export async function listarQualificacoes(texto, limite = 100) {
+  let q = sb.from('qualificacoes').select(COLUNAS_QUALIF);
+  const t = String(texto || '').trim().replace(/[%,()*]/g, ' ').trim();
+  if (t) {
+    const dig = t.replace(/\D/g, '');
+    q = dig.length >= 6 ? q.or('cns.ilike.*' + dig + '*,codigo.ilike.*' + dig + '*')
+      : q.or('paciente.ilike.*' + t.toUpperCase() + '*,procedimento.ilike.*' + t + '*');
+  }
+  return ok(await q.order('criado_em', { ascending: false }).limit(limite)) || [];
+}
+
 // ---------------- PROTOCOLO ----------------
 export async function salvarProtocolo(p, forcar = false) {
   return ok(await sb.rpc('salvar_protocolo', { p, p_forcar: forcar }));
@@ -480,6 +498,7 @@ export const TABELAS_COPIA = [
   { tabela: 'apacs',             rotulo: 'APACs geradas' },
   { tabela: 'apac_eventos',      rotulo: 'Histórico das APACs' },
   { tabela: 'conferencias',      rotulo: 'Conferências' },
+  { tabela: 'qualificacoes',     rotulo: 'Qualificações' },
   { tabela: 'profissionais',     rotulo: 'Profissionais' },
   { tabela: 'estabelecimentos',  rotulo: 'Estabelecimentos' },
   { tabela: 'referencia_sigtap', rotulo: 'Referência SIGTAP' },

@@ -1,6 +1,6 @@
 {
- "versao": "20261215T1500",
- "gerado": "2026-12-15T19:00:00.000Z",
+ "versao": "20261220T0000",
+ "gerado": "2026-12-20T04:00:00.000Z",
  "arquivos": [
   "config.js",
   "css/app.css",
@@ -24,10 +24,12 @@
   "js/lib/pdf-apac.js",
   "js/lib/pdf-conferencia.js",
   "js/lib/pdf-fatura.js",
+  "js/lib/pdf-qualificacao.js",
   "js/lib/pdf-texto.js",
   "js/lib/pedidos.js",
   "js/lib/print-protocolo.js",
   "js/lib/qr.js",
+  "js/lib/qualificacao.js",
   "js/lib/relatorio-gmus.js",
   "js/lib/sigtap-repo.js",
   "js/lib/sigtap-zip.js",
