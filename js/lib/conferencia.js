@@ -97,9 +97,10 @@ export function montarPromptConferencia(fontesPresentes, unidade = {}) {
     '  • Nesses dois casos não escreva observação e não cite o assunto no resumo.\n' +
     '- CEP e endereço — NÃO são erros (marque "ok" se o resto confere):\n' +
     '  • Formato do CEP: "78450000", "78.450-000", "78450-000", "78.450000" são o MESMO CEP. Compare só os números.\n' +
-    '  • CEP geral/antigo do município (termina em "000", ex.: 78450-000) em qualquer documento — principalmente no comprovante (conta de água ou luz, a concessionária usa o CEP antigo): se bairro, logradouro e número forem compatíveis entre os documentos, o CEP é "ok".\n' +
+    '  • CEP geral/antigo do município (termina em "000", ex.: 78450-000) SÓ no comprovante de endereço (conta de água ou luz, a concessionária usa o CEP antigo): se bairro, logradouro e número forem compatíveis entre os documentos, o CEP é "ok".\n' +
     '  • Comprovante com logradouro "RUA INDEFINIDA", "INDEFINIDO", "NÃO INFORMADO" ou sem nome de rua, ou número "S/N" / "SEM NÚMERO": o comprovante não informa esse dado; não é divergência. Se os outros documentos concordam entre si, o campo é "ok".\n' +
     '  • Nesses casos não escreva observação e não cite o assunto no resumo.\n' +
+    '- CEP geral/antigo (termina em "000", ex.: 78450-000) no SUS/CADSUS ou no CELK É divergência, mesmo que os outros campos confiram: o cadastro precisa ter o CEP atualizado do logradouro. Marque o CEP como "divergente", diga na observação em qual sistema está o CEP geral e cite no resumo.\n' +
     '- Observação: APENAS quando status for "divergente" ou "atencao". Máximo 1 frase curta e direta (até ~20 palavras), indicando só quais fontes divergem e a ação sugerida. NÃO escreva observação para campos "ok".\n\n' +
     'Responda SOMENTE com JSON válido, sem texto antes ou depois, sem markdown:\n' +
     '{\n' +
@@ -171,6 +172,13 @@ export function normalizarResultado(obj, fontesPresentes) {
   const ajustados = ajustarRegrasEndereco(campos);
   let resumo = valor(obj.resumo) || '';
   if (ajustados && campos.every((c) => c.status === 'ok')) resumo = 'Todos os campos conferem entre os documentos.';
+  // CEP geral no SUS/CELK: garante que o resumo cite (a IA pode ter dito "tudo confere")
+  const cepGeralObs = campos.map((c) => c._cepGeral).filter(Boolean)[0];
+  campos.forEach((c) => { delete c._cepGeral; });
+  if (cepGeralObs && !/CEP/i.test(resumo)) {
+    const conferem = /todos os campos conferem|cadastro em bom estado|sem diverg/i.test(resumo) && campos.filter((c) => c.status !== 'ok').length === 1;
+    resumo = conferem ? cepGeralObs : (resumo ? resumo.replace(/\s*$/, '') + ' ' : '') + cepGeralObs;
+  }
   return {
     paciente: (valor(obj.paciente) || '').toUpperCase(),
     cns: String(valor(obj.cns) || '').replace(/\D/g, ''),
@@ -307,7 +315,29 @@ export function ajustarRegrasEndereco(campos) {
     const soFormato = todos.length > 0 && todos.every((d) => d === todos[0]);
     if (soFormato || (enderecoOk && cepCompativel)) conformar(cep);
   }
+
+  // 5) CEP geral/antigo no SUS ou no CELK — é divergência (o cadastro precisa do CEP atualizado).
+  //    Só no comprovante de endereço o CEP geral é aceito.
+  if (cep) {
+    const comGeral = CONF_FONTES.filter((f) => (f.chave === 'sus' || f.chave === 'celk') && cep[f.chave] && cepGeral(cep[f.chave]));
+    if (comGeral.length) {
+      const nomes = comGeral.map((f) => f.chave === 'sus' ? 'SUS' : 'CELK').join(' e ');
+      const especifico = CONF_FONTES.map((f) => cep[f.chave]).filter((v) => v && !cepGeral(v))[0];
+      const obs = 'CEP geral (…-000) no ' + nomes + '; atualizar para o CEP do logradouro' +
+        (especifico ? ' (' + formatarCep(especifico) + ')' : '') + '.';
+      if (cep.status !== 'divergente') mudou = true;
+      cep.status = 'divergente';
+      cep.observacao = obs;
+      cep._cepGeral = obs;
+    }
+  }
   return mudou;
+}
+
+/** "78450250" → "78450-250" */
+function formatarCep(v) {
+  const d = digitosCep(v);
+  return d.length === 8 ? d.slice(0, 5) + '-' + d.slice(5) : String(v);
 }
 
 /** Nome antigo (mantido para quem ainda chama). */
