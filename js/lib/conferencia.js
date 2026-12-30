@@ -88,7 +88,13 @@ export function montarPromptConferencia(fontesPresentes, unidade = {}) {
     'Regras:\n' +
     '- Compare cada documento contra os demais por campo. Nem todo campo existe em todo documento (ex: CNS só em SUS/CELK).\n' +
     '- Ignore diferenças triviais de formatação (pontos, traços, maiúsculas, espaços).\n' +
-    '- Campo ausente em um documento = valor null para essa fonte, NÃO é divergência, é "não verificável".\n' +
+    '- Campo ausente em um documento = valor null para essa fonte, NÃO é divergência, é "não verificável". EXCEÇÃO: Nome do Pai (regra a seguir).\n' +
+    '- NOME DO PAI — leia com cuidado, os processos voltam por causa dele:\n' +
+    '  • Procure a filiação em CADA documento separadamente (no RG costuma estar no verso; na CNH, no campo "Filiação") e transcreva só o que está escrito naquele documento. NUNCA copie o nome do pai de um documento para outro.\n' +
+    '  • Campo do pai em branco ou inexistente = null. "SEM INFORMAÇÃO", "NÃO DECLARADO" etc.: transcreva como está. Se existe um nome mas não dá para ler, escreva "ILEGÍVEL".\n' +
+    '  • Nome do pai presente em um documento (SUS, CELK ou identidade) e ausente em outro É "divergente": diga na observação onde consta e onde falta, e cite no resumo.\n' +
+    '  • Se o pai não consta em NENHUM dos documentos, é "ok", sem observação.\n' +
+    '  • O comprovante de endereço não conta para o nome do pai.\n' +
     '- Atenção especial quando dois documentos concordam mas um terceiro diverge - reportar com destaque.\n' +
     '- No comprovante de endereço, o titular pode ser outra pessoa (familiar): compare só os campos de endereço (CEP, Bairro, Logradouro, Número) e diga na observação se o titular é outra pessoa.\n' +
     '- Espelho SUS/CADSUS — NÃO são erros (marque "ok" se o resto confere):\n' +
@@ -169,15 +175,22 @@ export function normalizarResultado(obj, fontesPresentes) {
     item.observacao = item.status === 'ok' ? null : valor(c.observacao);
     return item;
   });
-  const ajustados = ajustarRegrasEndereco(campos);
+  const ajustadosEndereco = ajustarRegrasEndereco(campos);
+  const pai = ajustarNomePai(campos, presentes);
+  const ajustados = ajustadosEndereco || pai.mudou;
   let resumo = valor(obj.resumo) || '';
   if (ajustados && campos.every((c) => c.status === 'ok')) resumo = 'Todos os campos conferem entre os documentos.';
-  // CEP geral no SUS/CELK: garante que o resumo cite (a IA pode ter dito "tudo confere")
+  // CEP geral no SUS/CELK e pai que falta: garante que o resumo cite (a IA pode ter dito "tudo confere")
   const cepGeralObs = campos.map((c) => c._cepGeral).filter(Boolean)[0];
   campos.forEach((c) => { delete c._cepGeral; });
-  if (cepGeralObs && !/CEP/i.test(resumo)) {
-    const conferem = /todos os campos conferem|cadastro em bom estado|sem diverg/i.test(resumo) && campos.filter((c) => c.status !== 'ok').length === 1;
-    resumo = conferem ? cepGeralObs : (resumo ? resumo.replace(/\s*$/, '') + ' ' : '') + cepGeralObs;
+  const avisos = [];
+  if (pai.aviso) avisos.push({ obs: pai.aviso, citado: /\bpai\b/i });
+  if (cepGeralObs) avisos.push({ obs: cepGeralObs, citado: /CEP/i });
+  const faltamCitar = avisos.filter((a) => !a.citado.test(resumo)).map((a) => a.obs);
+  if (faltamCitar.length) {
+    const conferem = /todos os (campos|dados) conferem|cadastro em bom estado|sem diverg/i.test(resumo) &&
+      campos.filter((c) => c.status !== 'ok').length === avisos.length;
+    resumo = (conferem || !resumo ? '' : resumo.replace(/\s*$/, '') + ' ') + faltamCitar.join(' ');
   }
   return {
     paciente: (valor(obj.paciente) || '').toUpperCase(),
@@ -231,6 +244,75 @@ function valorDosOutros(c, excluir = ['sus']) {
   if (!outros.length) return null;
   const base = simplificar(outros[0]);
   return outros.every((v) => simplificar(v) === base) ? outros[0] : null;
+}
+
+// ------------------------------------------------------------
+// NOME DO PAI: consta em um documento e falta em outro = divergência
+// ------------------------------------------------------------
+/** O campo do pai não traz nome: vazio, "SEM INFORMAÇÃO", "NÃO DECLARADO", "IGNORADO", "XXXX", "***"… */
+export function paiNaoInformado(v) {
+  const t = simplificar(v);
+  return !/[A-Z]/.test(t) || /^X+( X+)*$/.test(t) ||
+    /^(PAI )?(SEM (INFORMAC|REGISTRO|DADOS|PAI)|NAO (DECLARAD|INFORMAD|CONST|IDENTIFICAD|REGISTRAD|POSSUI|TEM\b)|NADA CONSTA|IGNORAD|DESCONHECID|EM BRANCO|NULL$|N A$)/.test(t);
+}
+
+const NOME_FONTE_PAI = { sus: 'SUS', celk: 'CELK', doc_identidade: 'documento' };
+const listar = (chaves) => chaves.map((k) => NOME_FONTE_PAI[k]).join(' e ');
+
+/**
+ * Regra do nome do pai (não depende do status que a IA deu):
+ *  • consta em um (SUS, CELK ou documento) e falta em outro → "divergente";
+ *  • o documento não mostra nem a mãe (ex.: só a frente do RG) ou está ilegível → "atencao";
+ *  • não consta em nenhum → "ok".
+ * Nomes diferentes entre si continuam com o status da IA.
+ * presentes = Set com as fontes anexadas. Devolve { mudou, aviso } — aviso vai para o resumo.
+ */
+export function ajustarNomePai(campos, presentes) {
+  const achar = (nome) => campos.find((c) => simplificar(c.campo) === nome);
+  const fontes = Object.keys(NOME_FONTE_PAI).filter((k) => presentes.has(k));
+  if (fontes.length < 2) return { mudou: false, aviso: '' };
+
+  const mae = achar('NOME DA MAE');
+  const pai = achar('NOME DO PAI');
+  if (!pai) {
+    const novo = { campo: 'Nome do Pai' };
+    CONF_FONTES.forEach((f) => { novo[f.chave] = null; });
+    novo.status = 'atencao';
+    novo.observacao = 'A IA não devolveu o nome do pai; conferir à mão nos documentos.';
+    campos.splice(mae ? campos.indexOf(mae) + 1 : campos.length, 0, novo);
+    return { mudou: true, aviso: novo.observacao };
+  }
+
+  const tem = [], falta = [], incerto = [];
+  fontes.forEach((k) => {
+    if (/^ILEGIVE/.test(simplificar(pai[k]))) incerto.push(k);
+    else if (!paiNaoInformado(pai[k])) tem.push(k);
+    else if (k === 'doc_identidade' && !pai[k] && !(mae && mae[k])) incerto.push(k);
+    else falta.push(k);
+  });
+
+  if (tem.length && falta.length) {
+    const nomesDiferem = tem.some((k) => simplificar(pai[k]) !== simplificar(pai[tem[0]]));
+    const obs = 'Nome do pai consta no ' + listar(tem) + ' e falta no ' + listar(falta) +
+      (nomesDiferem ? '; os nomes informados também não são iguais' : '') + '. Acertar antes de enviar.';
+    pai.status = 'divergente';
+    pai.observacao = obs;
+    return { mudou: true, aviso: obs };
+  }
+  if (incerto.length && pai.status !== 'divergente') {
+    const obs = incerto.indexOf('doc_identidade') !== -1
+      ? 'Não deu para ler a filiação no documento; anexar o verso ou uma foto melhor e conferir o nome do pai.'
+      : 'Nome do pai ilegível no ' + listar(incerto) + '; conferir à mão.';
+    pai.status = 'atencao';
+    pai.observacao = obs;
+    return { mudou: true, aviso: obs };
+  }
+  if (!tem.length && !incerto.length && pai.status !== 'ok') {
+    pai.status = 'ok';
+    pai.observacao = null;
+    return { mudou: true, aviso: '' };
+  }
+  return { mudou: false, aviso: '' };
 }
 
 // ------------------------------------------------------------
